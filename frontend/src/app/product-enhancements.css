@@ -1,0 +1,12 @@
+.product-art img[src$=".jpg"]{object-fit:cover;border-radius:6px;mix-blend-mode:normal}
+.gallery-main img[src$=".jpg"]{width:100%;height:100%;object-fit:contain;mix-blend-mode:normal}
+.gallery-thumbs img[src$=".jpg"]{mix-blend-mode:normal;object-fit:cover}
+.hero-main-product img[src$=".jpg"]{width:335px;height:250px;object-fit:cover;border-radius:12px;filter:saturate(.9)}
+.collage-main img[src$=".jpg"]{object-fit:cover;mix-blend-mode:normal}
+.wishlist-link{height:32px;width:32px;display:grid;place-items:center;position:relative;color:#9e6855;border-radius:6px;transition:background .2s}
+.wishlist-link:hover{background:#f4ebe5}
+.wishlist-link b{position:absolute;top:-2px;right:-2px;background:#c97859;color:white;font-size:8px;min-width:15px;height:15px;border-radius:50%;display:grid;place-items:center}
+.heart-button.is-saved{color:#c86f5c;background:#fff3ef;border-color:#edc7bb}
+.saved-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding:35px 0 65px}
+.saved-empty{padding:65px 20px}
+@media(max-width:760px){.hero-main-product img[src$=".jpg"]{width:230px;height:180px}.saved-grid{grid-template-columns:repeat(2,1fr);gap:9px}.wishlist-link{height:30px;width:25px}}
