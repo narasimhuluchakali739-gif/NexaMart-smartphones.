@@ -2,6 +2,13 @@ import { z } from 'zod';
 
 export const registerSchema = z.object({ name: z.string().trim().min(2).max(100), email: z.string().trim().email().max(255), phone: z.string().trim().min(7).max(25).optional(), password: z.string().min(8).max(100) });
 export const loginSchema = z.object({ email: z.string().trim().email(), password: z.string().min(1) });
+export const reviewCreateSchema = z.object({
+  rating: z.number().int().min(1).max(5),
+  title: z.string().trim().min(3).max(120),
+  body: z.string().trim().min(20).max(2000),
+});
+export const reviewPatchSchema = reviewCreateSchema.partial().refine((data) => Object.keys(data).length > 0, 'Include at least one review field to update.');
+export const reviewModerationSchema = z.object({ isPublished: z.boolean() });
 export const cartItemSchema = z.object({ variantId: z.string().min(1), quantity: z.number().int().min(1).max(20) });
 const variantSchema = z.object({ id: z.string().optional(), sku: z.string().trim().min(3).max(80), name: z.string().trim().min(1).max(80), colorHex: z.string().regex(/^#[\da-fA-F]{6}$/), priceCents: z.number().int().nonnegative().max(2_000_000_000), stock: z.number().int().nonnegative().max(100_000), isActive: z.boolean().optional() });
 const productFields = {

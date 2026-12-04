@@ -1,0 +1,53 @@
+# Product photo credits
+
+The local WebP product photographs below were downloaded from Unsplash. The referenced Unsplash photo pages publish them under the Unsplash License: https://unsplash.com/license.
+The catalog uses demo product names and prices; the photos are illustrative category photography, not manufacturer-endorsed product media.
+
+- `smartphone-01.webp` — Black smartphone on a white textile background. [Photo source](<https://unsplash.com/photos/black-android-smartphone-on-white-textile-ZOXwrpmYWrA>).
+- `smartphone-02.webp` — Silver smartphone on a light surface. [Photo source](<https://unsplash.com/photos/silver-iphone-x-G2Zdq9MEQFY>).
+- `smartphone-03.webp` — White smartphone on a clean table. [Photo source](<https://unsplash.com/photos/a-white-iphone-sitting-on-a-table-THu2EAj-swY>).
+- `smartphone-04.webp` — Black smartphone on a warm wooden table. [Photo source](<https://unsplash.com/photos/black-iphone-7-on-brown-table-vBPpeuZxjzs>).
+- `laptop-01.webp` — Silver laptop on a white table. [Photo source](<https://unsplash.com/photos/macbook-pro-on-white-table-8krX0HkXw8c>).
+- `laptop-02.webp` — Silver laptop on a white studio-style desk. [Photo source](<https://unsplash.com/photos/silver-macbook-on-white-table-Hin-rzhOdWs>).
+- `laptop-03.webp` — Open laptop on a wooden workspace. [Photo source](<https://unsplash.com/photos/macbook-pro-on-top-of-brown-table-1SAnrIxw5OY>).
+- `laptop-04.webp` — Laptop and mouse on a desk. [Photo source](<https://unsplash.com/photos/um-laptop-com-um-mouse-6M9bAK5l4_o>).
+- `headphones-02.webp` — Wireless headphones against a yellow studio background. [Photo source](<https://unsplash.com/photos/black-level-wireless-headphones-on-yellow-surface-PvIz8BmuwDw>).
+- `headphones-03.webp` — Black headphones on a white table. [Photo source](<https://unsplash.com/photos/black-wireless-headphones-on-white-table-6jMXHpbpL0M>).
+- `earbuds-01.webp` — Black wireless earbuds with their charging case. [Photo source](<https://unsplash.com/photos/black-earbuds-and-their-charging-case-ZrL-XNzAmag>).
+- `earbuds-02.webp` — Wireless earbuds and charging case. [Photo source](<https://unsplash.com/photos/black-and-gray-round-tool-nVHjpMbCPGI>).
+- `earbuds-03.webp` — Black wireless earbuds on a wood surface. [Photo source](<https://unsplash.com/photos/pair-of-black-wireless-canalbuds--1bwL7KxmeQ>).
+- `earbuds-04.webp` — Wireless earbuds in a charging case on a table. [Photo source](<https://unsplash.com/photos/a-pair-of-black-earbuds-sitting-on-top-of-a-table-AyvTwmc7B-E>).
+- `wearable-01.webp` — Black smartwatch on a clean white background. [Photo source](<https://unsplash.com/photos/black-smart-watch-with-white-background-O43D6CYzxqM>).
+- `wearable-02.webp` — White smartwatch on a light table. [Photo source](<https://unsplash.com/photos/a-white-apple-watch-sitting-on-a-white-table-DUNrFPqGG3Q>).
+- `wearable-03.webp` — Dark smartwatch with a leather band. [Photo source](<https://unsplash.com/photos/space-gray-apple-watch-with-black-leather-strap-L8y01mTuDZg>).
+- `wearable-04.webp` — Black smartwatch on a white surface. [Photo source](<https://unsplash.com/photos/a-black-watch-on-a-white-surface-G64KA46N_VI>).
+- `sneaker-02.webp` — Gray and white sneakers in a studio setting. [Photo source](<https://unsplash.com/photos/a-pair-of-sneakers-on-a-blue-background-43gAsQeiMks>).
+- `sneaker-03.webp` — White sneakers on a small display plinth. [Photo source](<https://unsplash.com/photos/white-sneakers-are-displayed-on-a-small-white-cube-l42opMleTAk>).
+- `sneaker-04.webp` — White and blue sneakers on a white background. [Photo source](<https://unsplash.com/photos/a-pair-of-white-and-blue-sneakers-on-a-white-background-scbX2tuzfis>).
+- `sneaker-05.webp` — White sneakers with orange accents. [Photo source](<https://unsplash.com/photos/white-nike-sneakers-with-orange-details-b6r3bRka6V8>).
+- `denim-jacket.webp` — Blue denim jacket with a corduroy collar. [Photo source](<https://unsplash.com/s/photos/jacket>).
+- `bag-01.webp` — Gray everyday backpack. [Photo source](<https://unsplash.com/photos/gray-leather-backpack-on-brown-and-white-floral-textile-J69W3O3WKGQ>).
+- `bag-02.webp` — Brown leather backpack against a white wall. [Photo source](<https://unsplash.com/photos/brown-leather-backpack-on-white-wall-OFHkPCkhYEY>).
+- `bag-03.webp` — Leather backpack on a light surface. [Photo source](<https://unsplash.com/s/photos/leather-backpack>).
+- `bag-04.webp` — Blue backpack on a tiled floor. [Photo source](<https://unsplash.com/photos/blue-backpack-_H0fjILH5Vw>).
+- `bag-05.webp` — Brown backpack on white textile. [Photo source](<https://unsplash.com/photos/brown-backpack-on-white-textile-j5ed3VKPAYQ>).
+- `kitchen-01.webp` — White ceramic mug on a wooden board. [Photo source](<https://unsplash.com/photos/white-ceramic-mug-on-brown-wooden-chopping-board-mNuh3Sy-3QI>).
+- `kitchen-02.webp` — White coffee mug on a clean countertop. [Photo source](<https://unsplash.com/photos/white-ceramic-mug-on-white-table-GR2hrLS4VU0>).
+- `kitchen-03.webp` — Morning coffee setup. [Photo source](<https://unsplash.com/s/photos/kitchen-coffee>).
+- `kitchen-04.webp` — Sunlit kitchen dining area. [Photo source](<https://unsplash.com/photos/a-kitchen-with-a-table-and-chairs-and-a-potted-plant-0k6ykF7nIhU>).
+- `kitchen-05.webp` — Sunlit wooden dining table setup. [Photo source](<https://unsplash.com/photos/dining-table-set-for-a-lovely-sunlit-meal-MSmqO7i5eP0>).
+- `kitchen-06.webp` — Minimalist modern kitchen. [Photo source](<https://unsplash.com/photos/a-kitchen-with-a-table-chairs-and-a-refrigerator-aadxJX4eZUM>).
+- `desk-01.webp` — Wooden desk with a computer and lamp. [Photo source](<https://unsplash.com/photos/a-desk-with-a-computer-and-lamp-sMGIMYnAlA4>).
+- `desk-02.webp` — Minimal wooden workspace. [Photo source](<https://unsplash.com/photos/a-desk-with-a-computer-and-a-chair-IguiNFS7Mb8>).
+- `desk-03.webp` — Computer keyboard on a desk. [Photo source](<https://unsplash.com/photos/a-computer-keyboard-sitting-on-top-of-a-desk-m3cCzVG5tiE>).
+- `desk-04.webp` — Monitor on a wooden desk. [Photo source](<https://unsplash.com/photos/a-computer-monitor-on-a-wooden-desk-PDAYD6PkArg>).
+- `desk-05.webp` — Monitor and keyboard in a home office. [Photo source](<https://unsplash.com/photos/black-computer-monitor-and-keyboard-3PrHSJc0T-4>).
+- `desk-06.webp` — Desk setup with keyboard and speaker. [Photo source](<https://unsplash.com/photos/flat-screen-tv-turned-on-near-keyboard-multimedia-speaker-and-ceramic-mug-on-table-_cX76xaZB5A>).
+- `gaming-01.webp` — Game console with wireless controller. [Photo source](<https://unsplash.com/photos/a-playstation-5-console-with-its-controller--8xeF0LeUtI>).
+- `gaming-02.webp` — White game console and controller. [Photo source](<https://unsplash.com/photos/white-playstation-five-console-and-controller-ads33nL7V4k>).
+- `gaming-03.webp` — Close-up of two game controllers. [Photo source](<https://unsplash.com/photos/a-close-up-of-two-video-game-controllers-DYDIF2OuavM>).
+- `gaming-04.webp` — Close-up of a wireless game controller. [Photo source](<https://unsplash.com/photos/a-close-up-of-a-video-game-controller-jpvFDEzbzUc>).
+- `gaming-05.webp` — Wireless game controller on a desk. [Photo source](<https://unsplash.com/s/photos/video-game-controller>).
+- `accessory-01.webp` — Phone and charger arranged on a dark surface. [Photo source](<https://unsplash.com/photos/a-cell-phone-with-a-charger-and-a-charger-attached-to-it-YZHHrVhyc9I>).
+- `accessory-02.webp` — Phone with USB cable. [Photo source](<https://unsplash.com/photos/black-iphone-5-c-beside-white-usb-cable-fhv8SNVP7XE>).
+- `accessory-03.webp` — Wireless mouse and smartphone. [Photo source](<https://unsplash.com/photos/black-and-gray-logitech-mouse-near-black-android-phone-qhnutBbnzOc>).

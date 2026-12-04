@@ -3,9 +3,31 @@ import { OrderStatus, Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { ApiError } from '../middleware/errors';
 import { canTransition } from '../services/order-state';
-import { adminProductCreateSchema, adminProductPatchSchema } from '../validators';
+import { adminProductCreateSchema, adminProductPatchSchema, reviewModerationSchema } from '../validators';
+import { refreshProductReviewSummary } from '../services/reviews';
 
 export const adminRouter = Router();
+
+adminRouter.get('/reviews', async (req, res) => {
+  const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+  const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit) || 20)));
+  const status = String(req.query.status || 'all');
+  const where = status === 'pending' ? { isPublished: false } : status === 'published' ? { isPublished: true } : {};
+  const [reviews, total] = await Promise.all([
+    prisma.productReview.findMany({ where, include: { product: { select: { id: true, name: true, slug: true } }, _count: { select: { helpfulVotes: true } } }, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit }),
+    prisma.productReview.count({ where }),
+  ]);
+  res.json({ reviews, pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
+});
+
+adminRouter.patch('/reviews/:reviewId/moderation', async (req, res) => {
+  const input = reviewModerationSchema.parse(req.body);
+  const review = await prisma.productReview.findUnique({ where: { id: req.params.reviewId }, select: { id: true, productId: true } });
+  if (!review) throw new ApiError(404, 'REVIEW_NOT_FOUND', 'This review could not be found.');
+  const updated = await prisma.productReview.update({ where: { id: review.id }, data: input });
+  await refreshProductReviewSummary(review.productId);
+  res.json({ review: updated });
+});
 
 adminRouter.get('/overview', async (_req, res) => {
   const [revenue, orderCount, customerCount, activeProductCount, lowStock, statusGroups, recentOrders] = await Promise.all([

@@ -1,0 +1,70 @@
+{
+  "phones": [
+    {"file":"smartphone-01.webp","photoId":"1629494893504-d41e26a02631","source":"https://unsplash.com/photos/black-android-smartphone-on-white-textile-ZOXwrpmYWrA","alt":"Black smartphone on a white textile background"},
+    {"file":"smartphone-02.webp","photoId":"1567898861312-33d7768f462e","source":"https://unsplash.com/photos/silver-iphone-x-G2Zdq9MEQFY","alt":"Silver smartphone on a light surface"},
+    {"file":"smartphone-03.webp","photoId":"1690220928060-a32811e39f54","source":"https://unsplash.com/photos/a-white-iphone-sitting-on-a-table-THu2EAj-swY","alt":"White smartphone on a clean table"},
+    {"file":"smartphone-04.webp","photoId":"1524466302651-a98b8b02c497","source":"https://unsplash.com/photos/black-iphone-7-on-brown-table-vBPpeuZxjzs","alt":"Black smartphone on a warm wooden table"}
+  ],
+  "laptops": [
+    {"file":"laptop-01.webp","photoId":"1629131726692-1accd0c53ce0","source":"https://unsplash.com/photos/macbook-pro-on-white-table-8krX0HkXw8c","alt":"Silver laptop on a white table"},
+    {"file":"laptop-02.webp","photoId":"1611186871348-b1ce696e52c9","source":"https://unsplash.com/photos/silver-macbook-on-white-table-Hin-rzhOdWs","alt":"Silver laptop on a white studio-style desk"},
+    {"file":"laptop-03.webp","photoId":"1496181133206-80ce9b88a853","source":"https://unsplash.com/photos/macbook-pro-on-top-of-brown-table-1SAnrIxw5OY","alt":"Open laptop on a wooden workspace"},
+    {"file":"laptop-04.webp","photoId":"1659135890084-930731031f40","source":"https://unsplash.com/photos/um-laptop-com-um-mouse-6M9bAK5l4_o","alt":"Laptop and mouse on a desk"}
+  ],
+  "audio": [
+    {"file":"headphones-02.webp","photoId":"1505751171710-1f6d0ace5a85","source":"https://unsplash.com/photos/black-level-wireless-headphones-on-yellow-surface-PvIz8BmuwDw","alt":"Wireless headphones against a yellow studio background"},
+    {"file":"headphones-03.webp","photoId":"1613629758552-443027994609","source":"https://unsplash.com/photos/black-wireless-headphones-on-white-table-6jMXHpbpL0M","alt":"Black headphones on a white table"},
+    {"file":"earbuds-01.webp","photoId":"1753973169894-ba4ebd59aff7","source":"https://unsplash.com/photos/black-earbuds-and-their-charging-case-ZrL-XNzAmag","alt":"Black wireless earbuds with their charging case"},
+    {"file":"earbuds-02.webp","photoId":"1606221793073-1e3b79689777","source":"https://unsplash.com/photos/black-and-gray-round-tool-nVHjpMbCPGI","alt":"Wireless earbuds and charging case"},
+    {"file":"earbuds-03.webp","photoId":"1568650774688-1e84efe765b3","source":"https://unsplash.com/photos/pair-of-black-wireless-canalbuds--1bwL7KxmeQ","alt":"Black wireless earbuds on a wood surface"},
+    {"file":"earbuds-04.webp","photoId":"1640901821270-6e9c47fbdc07","source":"https://unsplash.com/photos/a-pair-of-black-earbuds-sitting-on-top-of-a-table-AyvTwmc7B-E","alt":"Wireless earbuds in a charging case on a table"}
+  ],
+  "wearables": [
+    {"file":"wearable-01.webp","photoId":"1624096104992-9b4fa3a279dd","source":"https://unsplash.com/photos/black-smart-watch-with-white-background-O43D6CYzxqM","alt":"Black smartwatch on a clean white background"},
+    {"file":"wearable-02.webp","photoId":"1675535350277-6fdb9948bfcb","source":"https://unsplash.com/photos/a-white-apple-watch-sitting-on-a-white-table-DUNrFPqGG3Q","alt":"White smartwatch on a light table"},
+    {"file":"wearable-03.webp","photoId":"1548761013-616652707ab8","source":"https://unsplash.com/photos/space-gray-apple-watch-with-black-leather-strap-L8y01mTuDZg","alt":"Dark smartwatch with a leather band"},
+    {"file":"wearable-04.webp","photoId":"1668069225941-37356a72faac","source":"https://unsplash.com/photos/a-black-watch-on-a-white-surface-G64KA46N_VI","alt":"Black smartwatch on a white surface"}
+  ],
+  "fashion": [
+    {"file":"sneaker-02.webp","photoId":"1728724794795-681832a6afd0","source":"https://unsplash.com/photos/a-pair-of-sneakers-on-a-blue-background-43gAsQeiMks","alt":"Gray and white sneakers in a studio setting"},
+    {"file":"sneaker-03.webp","photoId":"1747891015934-550f453f4368","source":"https://unsplash.com/photos/white-sneakers-are-displayed-on-a-small-white-cube-l42opMleTAk","alt":"White sneakers on a small display plinth"},
+    {"file":"sneaker-04.webp","photoId":"1687444334081-8ca04ed2a1a3","source":"https://unsplash.com/photos/a-pair-of-white-and-blue-sneakers-on-a-white-background-scbX2tuzfis","alt":"White and blue sneakers on a white background"},
+    {"file":"sneaker-05.webp","photoId":"1757513189385-580a91ac7fe4","source":"https://unsplash.com/photos/white-nike-sneakers-with-orange-details-b6r3bRka6V8","alt":"White sneakers with orange accents"},
+    {"file":"denim-jacket.webp","photoId":"1611312449408-fcece27cdbb7","source":"https://unsplash.com/s/photos/jacket","alt":"Blue denim jacket with a corduroy collar"}
+  ],
+  "bags": [
+    {"file":"bag-01.webp","photoId":"1606585924795-60ed8d435741","source":"https://unsplash.com/photos/gray-leather-backpack-on-brown-and-white-floral-textile-J69W3O3WKGQ","alt":"Gray everyday backpack"},
+    {"file":"bag-02.webp","photoId":"1622560257067-108402fcedc0","source":"https://unsplash.com/photos/brown-leather-backpack-on-white-wall-OFHkPCkhYEY","alt":"Brown leather backpack against a white wall"},
+    {"file":"bag-03.webp","photoId":"1622560480605-d83c853bc5c3","source":"https://unsplash.com/s/photos/leather-backpack","alt":"Leather backpack on a light surface"},
+    {"file":"bag-04.webp","photoId":"1553062407-98eeb64c6a62","source":"https://unsplash.com/photos/blue-backpack-_H0fjILH5Vw","alt":"Blue backpack on a tiled floor"},
+    {"file":"bag-05.webp","photoId":"1622560482357-789dc8a50923","source":"https://unsplash.com/photos/brown-backpack-on-white-textile-j5ed3VKPAYQ","alt":"Brown backpack on white textile"}
+  ],
+  "kitchen": [
+    {"file":"kitchen-01.webp","photoId":"1605714363694-cb8b2aac4be6","source":"https://unsplash.com/photos/white-ceramic-mug-on-brown-wooden-chopping-board-mNuh3Sy-3QI","alt":"White ceramic mug on a wooden board"},
+    {"file":"kitchen-02.webp","photoId":"1610527000106-87b4c3655f4e","source":"https://unsplash.com/photos/white-ceramic-mug-on-white-table-GR2hrLS4VU0","alt":"White coffee mug on a clean countertop"},
+    {"file":"kitchen-03.webp","photoId":"1647987766377-9b888a197369","source":"https://unsplash.com/s/photos/kitchen-coffee","alt":"Morning coffee setup"},
+    {"file":"kitchen-04.webp","photoId":"1721742140947-7d8bb11e2cac","source":"https://unsplash.com/photos/a-kitchen-with-a-table-and-chairs-and-a-potted-plant-0k6ykF7nIhU","alt":"Sunlit kitchen dining area"},
+    {"file":"kitchen-05.webp","photoId":"1747336754816-bda489b6349f","source":"https://unsplash.com/photos/dining-table-set-for-a-lovely-sunlit-meal-MSmqO7i5eP0","alt":"Sunlit wooden dining table setup"},
+    {"file":"kitchen-06.webp","photoId":"1722152249512-f824e5f6bb76","source":"https://unsplash.com/photos/a-kitchen-with-a-table-chairs-and-a-refrigerator-aadxJX4eZUM","alt":"Minimalist modern kitchen"}
+  ],
+  "desk": [
+    {"file":"desk-01.webp","photoId":"1670594454637-fa0c1d3225c0","source":"https://unsplash.com/photos/a-desk-with-a-computer-and-lamp-sMGIMYnAlA4","alt":"Wooden desk with a computer and lamp"},
+    {"file":"desk-02.webp","photoId":"1657524433818-938be6f05fab","source":"https://unsplash.com/photos/a-desk-with-a-computer-and-a-chair-IguiNFS7Mb8","alt":"Minimal wooden workspace"},
+    {"file":"desk-03.webp","photoId":"1693773590384-c51562c47b86","source":"https://unsplash.com/photos/a-computer-keyboard-sitting-on-top-of-a-desk-m3cCzVG5tiE","alt":"Computer keyboard on a desk"},
+    {"file":"desk-04.webp","photoId":"1679240360999-92f46d4781b9","source":"https://unsplash.com/photos/a-computer-monitor-on-a-wooden-desk-PDAYD6PkArg","alt":"Monitor on a wooden desk"},
+    {"file":"desk-05.webp","photoId":"1603165975466-09cbf46abd57","source":"https://unsplash.com/photos/black-computer-monitor-and-keyboard-3PrHSJc0T-4","alt":"Monitor and keyboard in a home office"},
+    {"file":"desk-06.webp","photoId":"1561754825-6f9d7b82322d","source":"https://unsplash.com/photos/flat-screen-tv-turned-on-near-keyboard-multimedia-speaker-and-ceramic-mug-on-table-_cX76xaZB5A","alt":"Desk setup with keyboard and speaker"}
+  ],
+  "gaming": [
+    {"file":"gaming-01.webp","photoId":"1750797308931-b0d261abb3d5","source":"https://unsplash.com/photos/a-playstation-5-console-with-its-controller--8xeF0LeUtI","alt":"Game console with wireless controller"},
+    {"file":"gaming-02.webp","photoId":"1622297845775-5ff3fef71d13","source":"https://unsplash.com/photos/white-playstation-five-console-and-controller-ads33nL7V4k","alt":"White game console and controller"},
+    {"file":"gaming-03.webp","photoId":"1635048424329-a9bfb146d7aa","source":"https://unsplash.com/photos/a-close-up-of-two-video-game-controllers-DYDIF2OuavM","alt":"Close-up of two game controllers"},
+    {"file":"gaming-04.webp","photoId":"1643489069237-3548135218c8","source":"https://unsplash.com/photos/a-close-up-of-a-video-game-controller-jpvFDEzbzUc","alt":"Close-up of a wireless game controller"},
+    {"file":"gaming-05.webp","photoId":"1602610411365-76e8c2a88e18","source":"https://unsplash.com/s/photos/video-game-controller","alt":"Wireless game controller on a desk"}
+  ],
+  "accessories": [
+    {"file":"accessory-01.webp","photoId":"1677145503731-87bfe49e5c67","source":"https://unsplash.com/photos/a-cell-phone-with-a-charger-and-a-charger-attached-to-it-YZHHrVhyc9I","alt":"Phone and charger arranged on a dark surface"},
+    {"file":"accessory-02.webp","photoId":"1614399113305-a127bb2ca893","source":"https://unsplash.com/photos/black-iphone-5-c-beside-white-usb-cable-fhv8SNVP7XE","alt":"Phone with USB cable"},
+    {"file":"accessory-03.webp","photoId":"1593344484962-796055d4a3a4","source":"https://unsplash.com/photos/black-and-gray-logitech-mouse-near-black-android-phone-qhnutBbnzOc","alt":"Wireless mouse and smartphone"}
+  ]
+}

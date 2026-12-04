@@ -1,39 +1,78 @@
 'use client';
+
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { ChevronDown, Heart, LogOut, Menu, Search, ShoppingBag, Sparkles, UserRound } from 'lucide-react';
-import { categories } from '@/lib/catalog';
+import { FormEvent, useEffect, useState } from 'react';
+import { ArrowRight, ChevronDown, Heart, LogOut, Menu, Search, ShoppingBag, Sparkles, UserRound, X } from 'lucide-react';
+import { categoryRows } from '@/lib/catalog';
 import { api } from '@/lib/api';
 import { useCart } from '@/store/cart';
+import type { Product } from '@/types';
 
 type Account = { id: string; name: string; role: string };
+type Suggestion = { slug: string; name: string; brand: string; category: { name: string } };
 
 export function Header() {
-  const count = useCart((s) => s.count());
-  const savedCount = useCart((s) => s.savedSlugs.length);
+  const count = useCart((state) => state.count());
+  const savedSlugs = useCart((state) => state.savedSlugs);
+  const savedCount = savedSlugs.length;
+  const setSavedSlugs = useCart((state) => state.setSavedSlugs);
   const router = useRouter();
   const path = usePathname();
   const [search, setSearch] = useState('');
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [account, setAccount] = useState<Account | null>(null);
 
   useEffect(() => {
-    const readAccount = () => api<{ user: Account }>('/auth/me').then((r) => setAccount(r.user)).catch(() => setAccount(null));
+    const readAccount = () => api<{ user: Account }>('/auth/me').then((result) => setAccount(result.user)).catch(() => setAccount(null));
     void readAccount();
     window.addEventListener('nexa-auth', readAccount);
     return () => window.removeEventListener('nexa-auth', readAccount);
   }, []);
 
-  const submitSearch = (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (!account) return;
+    let active = true;
+    api<{ products: Product[] }>('/wishlist').then(async (result) => {
+      if (!active) return;
+      const serverSlugs = result.products.map((product) => product.slug);
+      const missing = useCart.getState().savedSlugs.filter((slug) => !serverSlugs.includes(slug));
+      await Promise.all(missing.map((slug) => api(`/wishlist/${slug}`, { method: 'POST' }).catch(() => undefined)));
+      if (active) setSavedSlugs([...new Set([...serverSlugs, ...missing])]);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [account?.id]);
+
+  useEffect(() => {
+    const query = search.trim();
+    if (query.length < 2) { setSuggestions([]); return; }
+    let active = true;
+    const timer = window.setTimeout(() => {
+      api<{ suggestions: Suggestion[] }>(`/products/suggestions?q=${encodeURIComponent(query)}`).then((result) => {
+        if (active) setSuggestions(result.suggestions);
+      }).catch(() => {
+        if (active) setSuggestions([]);
+      });
+    }, 170);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [search]);
+
+  const submitSearch = (event: FormEvent) => {
+    event.preventDefault();
     const query = search.trim();
     router.push(`/products${query ? `?search=${encodeURIComponent(query)}` : ''}`);
+    setSearchOpen(false);
     setMenu(false);
   };
-  const searchForm = (mobile = false) => <form className="search-box" onSubmit={submitSearch}>
-    <Search size={17}/><input aria-label="Search products" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find something lovely…"/>{!mobile && <kbd>↵</kbd>}
-  </form>;
+  const searchControl = (mobile = false) => <div className={`search-combo ${mobile?'search-combo-mobile':''}`}>
+    <form className="search-box" onSubmit={submitSearch}>
+      <Search size={17}/><input aria-label="Search products" value={search} onFocus={() => setSearchOpen(true)} onChange={(event) => setSearch(event.target.value)} placeholder="Search phones, audio, home…"/>
+      {search && <button type="button" className="search-clear" onClick={() => setSearch('')} aria-label="Clear search"><X size={13}/></button>}{!mobile&&<kbd>↵</kbd>}
+    </form>
+    {searchOpen&&suggestions.length>0&&<div className="search-suggestions"><small>PRODUCT SUGGESTIONS</small>{suggestions.map((suggestion)=><Link key={suggestion.slug} href={`/products/${suggestion.slug}`} onClick={()=>setSearchOpen(false)}><span><b>{suggestion.name}</b><em>{suggestion.brand} · {suggestion.category.name}</em></span><ArrowRight size={14}/></Link>)}<button onClick={submitSearch}>See all results for “{search}”</button></div>}
+  </div>;
   const signOut = async () => {
     await api('/auth/logout', { method: 'POST' });
     setAccount(null);
@@ -42,27 +81,24 @@ export function Header() {
   };
 
   return <>
-    <div className="topline"><span>✦ A little something extra</span><span>Complimentary delivery over $50</span><span className="topline-right">Thoughtfully picked. Happily delivered. <b>✦</b></span></div>
+    <div className="topline"><span>✦ NEXAMART EVERYDAY EDIT</span><span>Free delivery over ₹5,000</span><span className="topline-right">Extra savings on eligible payment methods <b>✦</b></span></div>
     <header className="header">
       <div className="nav-main wrap">
-        <button className="icon-button mobile-menu" aria-label="Open menu" onClick={() => setMenu((v) => !v)}><Menu size={21}/></button>
+        <button className="icon-button mobile-menu" aria-label="Open menu" onClick={() => setMenu((open) => !open)}>{menu?<X size={21}/>:<Menu size={21}/>}</button>
         <Link href="/" className="brand"><span className="brand-mark"><Sparkles size={20}/></span><span>Nexa<span>Mart</span><small>GOOD FINDS, EVERY DAY</small></span></Link>
-        <nav className={`nav-links ${menu ? 'open' : ''}`} aria-label="Main navigation">
-          <Link className={path === '/products' ? 'active' : ''} href="/products">Shop all</Link>
-          <div className="nav-cat" onMouseEnter={() => setMenu(true)} onMouseLeave={() => setMenu(false)}>
-            <Link href="/products">Departments <ChevronDown size={14}/></Link>
-            <div className="mega-menu">{categories.map((category, i) => <Link key={category} href={`/products?category=${encodeURIComponent(category)}`}><span className={`mega-dot dot-${i}`}/>{category}<small>Explore collection</small></Link>)}</div>
-          </div>
-          <Link href="/products?sort=featured">The good stuff</Link><Link href="/products?offer=true">Under $100</Link>
+        <nav className={`nav-links ${menu?'open':''}`} aria-label="Main navigation">
+          <Link className={path==='/products'?'active':''} href="/products">Shop all</Link>
+          <div className="nav-cat" onMouseEnter={()=>setMenu(true)} onMouseLeave={()=>setMenu(false)}><Link href="/products">Departments <ChevronDown size={14}/></Link><div className="mega-menu">{categoryRows.map((category,index)=><Link key={category.slug} href={`/products?category=${category.slug}`} onClick={()=>setMenu(false)}><span className={`mega-dot dot-${index%5}`}/>{category.name}<small>Browse collection</small></Link>)}</div></div>
+          <Link href="/products?sort=popular">Bestsellers</Link><Link href="/products?maxPrice=4999">Under ₹4,999</Link>
         </nav>
-        <div className="header-search">{searchForm()}</div>
+        <div className="header-search">{searchControl()}</div>
         <div className="nav-actions">
-          {account ? <><Link href="/orders" className="nav-user" aria-label="Your orders"><UserRound size={19}/><span>{account.name.split(' ')[0]}</span></Link>{account.role === 'ADMIN' && <Link href="/admin" className="admin-badge">Admin</Link>}<button className="icon-button logout-mini" aria-label="Sign out" onClick={signOut}><LogOut size={17}/></button></> : <Link href="/login" className="nav-user" aria-label="Your account"><UserRound size={19}/><span>Account</span></Link>}
-          <Link href="/wishlist" className="wishlist-link" aria-label={`Saved finds, ${savedCount}`}><Heart size={19}/>{savedCount > 0 && <b>{savedCount}</b>}</Link>
-          <Link href="/cart" className="bag-link" aria-label={`Shopping bag, ${count} items`}><ShoppingBag size={20}/><span>Bag</span>{count > 0 && <b>{count}</b>}</Link>
+          {account?<><Link href="/orders" className="nav-user" aria-label="Your orders"><UserRound size={19}/><span>{account.name.split(' ')[0]}</span></Link>{account.role==='ADMIN'&&<Link href="/admin" className="admin-badge">Admin</Link>}<button className="icon-button logout-mini" aria-label="Sign out" onClick={signOut}><LogOut size={17}/></button></>:<Link href="/login" className="nav-user" aria-label="Your account"><UserRound size={19}/><span>Account</span></Link>}
+          <Link href="/wishlist" className="wishlist-link" aria-label={`Wishlist, ${savedCount} items`}><Heart size={19}/>{savedCount>0&&<b>{savedCount}</b>}</Link>
+          <Link href="/cart" className="bag-link" aria-label={`Cart, ${count} items`}><ShoppingBag size={20}/><span>Cart</span>{count>0&&<b>{count}</b>}</Link>
         </div>
       </div>
-      <div className="nav-mobile-search wrap">{searchForm(true)}</div>
+      <div className="nav-mobile-search wrap">{searchControl(true)}</div>
     </header>
   </>;
 }
