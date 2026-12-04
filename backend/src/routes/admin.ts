@@ -1,0 +1,92 @@
+import { Router } from 'express';
+import { OrderStatus, Prisma } from '@prisma/client';
+import { prisma } from '../config/prisma';
+import { ApiError } from '../middleware/errors';
+import { canTransition } from '../services/order-state';
+import { adminProductCreateSchema, adminProductPatchSchema } from '../validators';
+
+export const adminRouter = Router();
+
+adminRouter.get('/overview', async (_req, res) => {
+  const [revenue, orderCount, customerCount, activeProductCount, lowStock, statusGroups, recentOrders] = await Promise.all([
+    prisma.order.aggregate({ _sum: { totalCents: true }, where: { paymentStatus: 'PAID' } }),
+    prisma.order.count(), prisma.user.count({ where: { role: 'CUSTOMER' } }), prisma.product.count({ where: { isActive: true } }),
+    prisma.productVariant.findMany({ where: { isActive: true, stock: { lte: 5 }, product: { isActive: true } }, include: { product: true }, orderBy: { stock: 'asc' }, take: 8 }),
+    prisma.order.groupBy({ by: ['status'], _count: { _all: true } }),
+    prisma.order.findMany({ include: { user: { select: { name: true, email: true } }, items: true }, orderBy: { createdAt: 'desc' }, take: 7 }),
+  ]);
+  res.json({ revenueCents: revenue._sum.totalCents ?? 0, orderCount, customerCount, activeProductCount, lowStock, statusBreakdown: statusGroups.map(({ status, _count }) => ({ status, count: _count._all })), recentOrders });
+});
+
+adminRouter.get('/products', async (req, res) => {
+  const search = String(req.query.search || '');
+  const products = await prisma.product.findMany({ where: search ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { brand: { contains: search, mode: 'insensitive' } }] } : {}, include: { variants: true, category: true }, orderBy: { createdAt: 'desc' } });
+  res.json({ products });
+});
+adminRouter.post('/products', async (req, res) => {
+  const input = adminProductCreateSchema.parse(req.body);
+  const product = await prisma.product.create({ data: { ...input, variants: { create: input.variants } }, include: { variants: true } });
+  res.status(201).json({ product });
+});
+adminRouter.patch('/products/:id', async (req, res) => {
+  const { variants, ...fields } = adminProductPatchSchema.parse(req.body);
+  const product = await prisma.$transaction(async (tx) => {
+    await tx.product.update({ where: { id: req.params.id }, data: fields });
+    for (const variant of variants ?? []) {
+      const { id, ...variantFields } = variant;
+      if (id) {
+        const owned = await tx.productVariant.findFirst({ where: { id, productId: req.params.id } });
+        if (!owned) throw new ApiError(404, 'VARIANT_NOT_FOUND', 'This product option was not found.');
+        await tx.productVariant.update({ where: { id }, data: variantFields });
+      } else await tx.productVariant.create({ data: { ...variantFields, productId: req.params.id } });
+    }
+    return tx.product.findUniqueOrThrow({ where: { id: req.params.id }, include: { variants: true } });
+  });
+  res.json({ product });
+});
+adminRouter.delete('/products/:id', async (req, res) => res.json({ product: await prisma.product.update({ where: { id: req.params.id }, data: { isActive: false } }) }));
+adminRouter.patch('/inventory/:variantId', async (req, res) => {
+  const stock = Number(req.body.stock);
+  if (!Number.isInteger(stock) || stock < 0 || stock > 100000) throw new ApiError(400, 'INVALID_STOCK', 'Stock must be a whole number from 0 to 100,000.');
+  res.json({ variant: await prisma.productVariant.update({ where: { id: req.params.variantId }, data: { stock } }) });
+});
+adminRouter.get('/inventory', async (req, res) => {
+  const search = String(req.query.search || '');
+  const variants = await prisma.productVariant.findMany({ where: { product: search ? { OR: [{ name: { contains: search, mode: 'insensitive' } }, { brand: { contains: search, mode: 'insensitive' } }] } : {} }, include: { product: true }, orderBy: { stock: 'asc' } });
+  res.json({ variants });
+});
+adminRouter.get('/orders', async (req, res) => {
+  const where = req.query.status ? { status: String(req.query.status) as OrderStatus } : {};
+  res.json({ orders: await prisma.order.findMany({ where, include: { user: { select: { id: true, name: true, email: true } }, items: true }, orderBy: { createdAt: 'desc' } }) });
+});
+async function transitionOrder(id: string, next: OrderStatus, retries = 0) {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id }, include: { items: true } });
+      if (!order) throw new ApiError(404, 'ORDER_NOT_FOUND', 'This order was not found.');
+      if (!canTransition(order.status, next)) throw new ApiError(400, 'INVALID_TRANSITION', `Cannot change an order from ${order.status} to ${next}.`);
+      if (next === 'CANCELLED') for (const item of [...order.items].sort((a,b) => a.variantId.localeCompare(b.variantId))) await tx.productVariant.update({ where: { id: item.variantId }, data: { stock: { increment: item.quantity } } });
+      return tx.order.update({ where: { id: order.id }, data: { status: next }, include: { items: true } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (error: any) {
+    if (error?.code === 'P2034' && retries < 3) return transitionOrder(id, next, retries + 1);
+    throw error;
+  }
+}
+adminRouter.patch('/orders/:id/status', async (req, res) => {
+  const next = req.body.status as OrderStatus;
+  if (!Object.values(OrderStatus).includes(next)) throw new ApiError(400, 'INVALID_STATUS', 'Choose a valid order status.');
+  const updated = await transitionOrder(req.params.id, next);
+  res.json({ order: updated });
+});
+adminRouter.get('/customers', async (req, res) => {
+  const search = String(req.query.search || '');
+  const customers = await prisma.user.findMany({ where: { role: 'CUSTOMER', ...(search ? { OR: [{ name: { contains: search, mode: 'insensitive' as const } }, { email: { contains: search, mode: 'insensitive' as const } }] } : {}) }, select: { id: true, name: true, email: true, phone: true, createdAt: true, _count: { select: { orders: true } }, orders: { where: { paymentStatus: 'PAID' }, select: { totalCents: true } } }, orderBy: { createdAt: 'desc' } });
+  res.json({ customers: customers.map(({ orders, ...u }) => ({ ...u, lifetimeSpendCents: orders.reduce((s,o)=>s+o.totalCents,0) })) });
+});
+adminRouter.get('/customers/:id', async (req, res) => {
+  const customer = await prisma.user.findUnique({ where: { id: req.params.id, role: 'CUSTOMER' }, select: { id: true, name: true, email: true, phone: true, createdAt: true, orders: { include: { items: true }, orderBy: { createdAt: 'desc' } } } });
+  if (!customer) throw new ApiError(404, 'CUSTOMER_NOT_FOUND', 'This customer was not found.');
+  res.json({ customer });
+});
+

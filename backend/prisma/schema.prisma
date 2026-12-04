@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum CouponType {
+  PERCENTAGE
+  FIXED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PAID
+  PENDING_COD
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  phone        String?
+  role         Role     @default(CUSTOMER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  cart         Cart?
+  orders       Order[]
+  @@index([email])
+}
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String
+  slug        String    @unique
+  description String
+  accentColor String    @default("#4F46E5")
+  imageUrl    String
+  products    Product[]
+}
+
+model Product {
+  id           String           @id @default(cuid())
+  name         String
+  slug         String           @unique
+  brand        String
+  description  String
+  mrpCents     Int
+  priceCents   Int
+  rating       Float            @default(0)
+  reviewCount  Int              @default(0)
+  imageUrl     String
+  images       String[]
+  categoryId   String
+  category     Category         @relation(fields: [categoryId], references: [id])
+  isFeatured   Boolean          @default(false)
+  isActive     Boolean          @default(true)
+  variants     ProductVariant[]
+  orderItems   OrderItem[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  @@index([categoryId])
+  @@index([isActive])
+  @@index([createdAt])
+}
+
+model ProductVariant {
+  id        String     @id @default(cuid())
+  productId String
+  product   Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku       String     @unique
+  name      String
+  colorHex  String
+  priceCents Int
+  stock     Int        @default(0)
+  isActive  Boolean    @default(true)
+  cartItems CartItem[]
+  orderItems OrderItem[]
+  @@index([productId])
+  @@index([sku])
+  @@map("ProductVariant")
+}
+
+model Coupon {
+  id              String     @id @default(cuid())
+  code            String     @unique
+  description     String
+  type            CouponType
+  value           Int
+  minOrderCents   Int        @default(0)
+  maxDiscountCents Int?
+  maxUses         Int?
+  usedCount       Int        @default(0)
+  expiresAt       DateTime?
+  isActive        Boolean    @default(true)
+  orders          Order[]
+  @@index([code])
+}
+
+model Cart {
+  id        String     @id @default(cuid())
+  userId    String     @unique
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  @@index([userId])
+}
+
+model CartItem {
+  id        String         @id @default(cuid())
+  cartId    String
+  cart      Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variantId String
+  variant   ProductVariant @relation(fields: [variantId], references: [id])
+  quantity  Int
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  @@unique([cartId, variantId])
+  @@index([cartId])
+}
+
+model Order {
+  id                    String        @id @default(cuid())
+  orderNumber           String        @unique
+  userId                String
+  user                  User          @relation(fields: [userId], references: [id])
+  status                OrderStatus   @default(PENDING)
+  subtotalCents         Int
+  couponDiscountCents   Int           @default(0)
+  paymentDiscountCents  Int           @default(0)
+  shippingCents         Int           @default(0)
+  totalCents            Int
+  couponCode            String?
+  coupon                Coupon?       @relation(fields: [couponCode], references: [code])
+  paymentMethod         String
+  cardNetwork           String?
+  paymentOfferLabel     String?
+  paymentStatus         PaymentStatus
+  paymentRef            String?
+  idempotencyKey        String?
+  shippingName          String
+  shippingPhone         String
+  shippingEmail         String
+  shippingAddress       String
+  shippingCity          String
+  shippingPostalCode    String
+  shippingCountry       String
+  items                 OrderItem[]
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  @@unique([userId, idempotencyKey])
+  @@index([userId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([idempotencyKey])
+}
+
+model OrderItem {
+  id              String         @id @default(cuid())
+  orderId         String
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId       String
+  product         Product        @relation(fields: [productId], references: [id])
+  variantId       String
+  variant         ProductVariant @relation(fields: [variantId], references: [id])
+  productName     String
+  variantName     String
+  sku             String
+  unitPriceCents  Int
+  quantity        Int
+}
+
