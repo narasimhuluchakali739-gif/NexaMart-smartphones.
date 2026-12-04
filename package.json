@@ -1,0 +1,13 @@
+{
+  "name": "nexamart",
+  "private": true,
+  "scripts": {
+    "dev:api": "npm --prefix backend run dev",
+    "dev:web": "npm --prefix frontend run dev",
+    "build:api": "npm --prefix backend run build",
+    "build:web": "npm --prefix frontend run build",
+    "test:api": "npm --prefix backend test",
+    "seed": "npm --prefix backend run seed"
+  }
+}
+

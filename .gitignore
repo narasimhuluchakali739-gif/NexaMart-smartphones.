@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+screenshots/*.png
+backend/generated/
+frontend/.vercel/
+Thumbs.db
+
