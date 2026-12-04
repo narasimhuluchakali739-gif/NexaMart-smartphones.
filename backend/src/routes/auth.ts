@@ -12,7 +12,8 @@ authRouter.post('/register', async (req, res) => {
   const input = registerSchema.parse(req.body);
   const existing = await prisma.user.findUnique({ where: { email: input.email.toLowerCase() } });
   if (existing) throw new ApiError(409, 'EMAIL_IN_USE', 'An account with this email already exists.');
-  const user = await prisma.user.create({ data: { ...input, email: input.email.toLowerCase(), passwordHash: await bcrypt.hash(input.password, 12), cart: { create: {} } }, select: { id: true, email: true, name: true, phone: true, role: true } });
+  const { password, ...profile } = input;
+  const user = await prisma.user.create({ data: { ...profile, email: profile.email.toLowerCase(), passwordHash: await bcrypt.hash(password, 12), cart: { create: {} } }, select: { id: true, email: true, name: true, phone: true, role: true } });
   res.cookie('nexa_session', issueToken({ sub: user.id, email: user.email, role: user.role }), cookieOptions).status(201).json({ user });
 });
 
