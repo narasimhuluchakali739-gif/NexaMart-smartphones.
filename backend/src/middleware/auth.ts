@@ -6,7 +6,7 @@ import { ApiError } from './errors';
 
 type TokenPayload = { sub: string; email: string; role: Role };
 
-export const issueToken = (payload: TokenPayload) => jwt.sign(payload, env.JWT_SECRET, { expiresIn: '7d' });
+export const issueToken = (payload: TokenPayload, remember = true) => jwt.sign(payload, env.JWT_SECRET, { expiresIn: remember ? '7d' : '12h' });
 
 export const requireAuth: RequestHandler = (req, _res, next) => {
   try {

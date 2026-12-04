@@ -1,7 +1,14 @@
 import { z } from 'zod';
 
-export const registerSchema = z.object({ name: z.string().trim().min(2).max(100), email: z.string().trim().email().max(255), phone: z.string().trim().min(7).max(25).optional(), password: z.string().min(8).max(100) });
-export const loginSchema = z.object({ email: z.string().trim().email(), password: z.string().min(1) });
+const strongPassword = z.string().min(8).max(100).regex(/^(?=.*[A-Za-z])(?=.*\d).+$/, 'Use at least 8 characters with a letter and a number.');
+const phoneNumber = z.string().trim().min(7).max(25).regex(/^\+?[\d\s().-]+$/, 'Enter a valid phone number.');
+export const registerSchema = z.object({ name: z.string().trim().min(2).max(100), email: z.string().trim().email().max(255), phone: phoneNumber.optional().or(z.literal('')), password: strongPassword });
+export const loginSchema = z.object({ email: z.string().trim().email(), password: z.string().min(1), remember: z.boolean().default(true) });
+export const forgotPasswordSchema = z.object({ email: z.string().trim().email().max(255) });
+export const resetPasswordSchema = z.object({ token: z.string().min(32).max(200), password: strongPassword });
+export const profilePatchSchema = z.object({ name: z.string().trim().min(2).max(100).optional(), phone: phoneNumber.optional().or(z.literal('')).optional() }).refine((data) => Object.keys(data).length > 0, 'Include a name or phone number to update.');
+export const changePasswordSchema = z.object({ currentPassword: z.string().min(1).max(100), newPassword: strongPassword });
+export const addressSchema = z.object({ label: z.string().trim().min(2).max(40).default('Home'), recipientName: z.string().trim().min(2).max(100), phone: phoneNumber, address: z.string().trim().min(5).max(250), city: z.string().trim().min(2).max(100), postalCode: z.string().trim().min(3).max(20), country: z.string().trim().min(2).max(100).default('India'), isDefault: z.boolean().default(false) });
 export const reviewCreateSchema = z.object({
   rating: z.number().int().min(1).max(5),
   title: z.string().trim().min(3).max(120),

@@ -34,27 +34,29 @@ async function refreshProductRating(productId: string) {
 }
 
 async function main() {
-  const adminHash = await bcrypt.hash('AdminPass123!', 12);
-  const customerHash = await bcrypt.hash('CustomerPass123!', 12);
-  const admin = await prisma.user.upsert({
-    where: { email: 'admin@nexamart.dev' },
-    update: { passwordHash: adminHash, role: 'ADMIN', name: 'NexaMart Admin' },
-    create: { email: 'admin@nexamart.dev', passwordHash: adminHash, name: 'NexaMart Admin', role: 'ADMIN' },
-  });
-  const customer = await prisma.user.upsert({
-    where: { email: 'customer@nexamart.dev' },
-    update: { passwordHash: customerHash, name: 'Jordan Lee', phone: '+91 90000 00001' },
-    create: { email: 'customer@nexamart.dev', passwordHash: customerHash, name: 'Jordan Lee', phone: '+91 90000 00001' },
-  });
-  void admin;
-  await prisma.cart.upsert({ where: { userId: customer.id }, update: {}, create: { userId: customer.id } });
+  let demoCustomer: { id: string; name: string; phone: string | null; email: string } | null = null;
+  if (process.env.NODE_ENV !== 'production') {
+    const adminHash = await bcrypt.hash('AdminPass123!', 12);
+    const customerHash = await bcrypt.hash('CustomerPass123!', 12);
+    await prisma.user.upsert({
+      where: { email: 'admin@nexamart.dev' },
+      update: { passwordHash: adminHash, role: 'ADMIN', name: 'NexaMart Admin' },
+      create: { email: 'admin@nexamart.dev', passwordHash: adminHash, name: 'NexaMart Admin', role: 'ADMIN' },
+    });
+    demoCustomer = await prisma.user.upsert({
+      where: { email: 'customer@nexamart.dev' },
+      update: { passwordHash: customerHash, name: 'Jordan Lee', phone: '+91 90000 00001' },
+      create: { email: 'customer@nexamart.dev', passwordHash: customerHash, name: 'Jordan Lee', phone: '+91 90000 00001' },
+    });
+    await prisma.cart.upsert({ where: { userId: demoCustomer.id }, update: {}, create: { userId: demoCustomer.id } });
+  }
 
   const categoryIds = new Map<string, string>();
   for (const category of catalog.categories) {
     const saved = await prisma.category.upsert({
       where: { slug: category.slug },
-      update: category,
-      create: category,
+      update: { ...category, isActive: true },
+      create: { ...category, isActive: true },
     });
     categoryIds.set(category.slug, saved.id);
   }
@@ -127,6 +129,7 @@ async function main() {
           size: variantInfo.size ?? null,
           priceCents: item.priceCents,
           stock,
+          isActive: true,
         },
       });
       // Preserve stock on repeat runs; seed a small demonstration stock only for new variants.
@@ -175,8 +178,9 @@ async function main() {
     { code: 'EXPIRED50', description: 'Expired sample coupon', type: 'PERCENTAGE' as const, value: 50, minOrderCents: 0, maxDiscountCents: 1000000, maxUses: null, expiresAt: new Date('2020-01-01T00:00:00Z'), isActive: true },
     { code: 'SOLDOUT99', description: 'Fully redeemed sample coupon', type: 'PERCENTAGE' as const, value: 99, minOrderCents: 0, maxDiscountCents: 1000000, maxUses: 1, usedCount: 1, expiresAt: null, isActive: true },
   ];
-  for (const coupon of coupons) {
-    const { code, ...update } = coupon;
+  if (process.env.NODE_ENV !== 'production') for (const coupon of coupons) {
+    const { code } = coupon;
+    const update = Object.fromEntries(Object.entries(coupon).filter(([key]) => key !== 'code' && key !== 'usedCount')) as Prisma.CouponUpdateInput;
     await prisma.coupon.upsert({ where: { code }, update, create: coupon });
   }
 
@@ -187,14 +191,14 @@ async function main() {
     { slug: 'mechanical-keyboard', status: OrderStatus.DELIVERED, paymentStatus: PaymentStatus.PAID, method: 'DEBIT_CARD', days: 18 },
     { slug: 'metro-crossbody', status: OrderStatus.DELIVERED, paymentStatus: PaymentStatus.PAID, method: 'UPI_PHONEPE', days: 31 },
   ];
-  for (const [index, orderInfo] of history.entries()) {
+  if (demoCustomer) for (const [index, orderInfo] of history.entries()) {
     const product = productsBySlug.get(orderInfo.slug);
     const variant = product?.variants[0];
     if (!product || !variant) continue;
     const total = variant.priceCents;
     const orderData = {
       orderNumber: `NX-DEMO-${String(index + 1).padStart(4, '0')}`,
-      userId: customer.id,
+      userId: demoCustomer.id,
       status: orderInfo.status,
       paymentStatus: orderInfo.paymentStatus,
       subtotalCents: total,
@@ -204,9 +208,9 @@ async function main() {
       totalCents: total,
       paymentMethod: orderInfo.method,
       paymentRef: orderInfo.paymentStatus === PaymentStatus.PAID ? `DEMO-HISTORY-${index + 1}` : null,
-      shippingName: customer.name,
-      shippingPhone: customer.phone!,
-      shippingEmail: customer.email,
+      shippingName: demoCustomer.name,
+      shippingPhone: demoCustomer.phone!,
+      shippingEmail: demoCustomer.email,
       shippingAddress: '42 Market Road',
       shippingCity: 'Bengaluru',
       shippingPostalCode: '560001',
@@ -230,19 +234,21 @@ async function main() {
     });
   }
 
-  const customerCart = await prisma.cart.findUniqueOrThrow({ where: { userId: customer.id } });
-  for (const slug of ['sonic-pro-headphones', 'studio-buds']) {
-    const product = productsBySlug.get(slug);
-    const variant = product?.variants.find((v) => v.stock > 0);
-    if (!product || !variant) continue;
-    await prisma.cartItem.upsert({
-      where: { cartId_variantId: { cartId: customerCart.id, variantId: variant.id } },
-      update: {},
-      create: { cartId: customerCart.id, variantId: variant.id, quantity: 1 },
-    });
+  if (demoCustomer) {
+    const customerCart = await prisma.cart.findUniqueOrThrow({ where: { userId: demoCustomer.id } });
+    for (const slug of ['sonic-pro-headphones', 'studio-buds']) {
+      const product = productsBySlug.get(slug);
+      const variant = product?.variants.find((v) => v.stock > 0);
+      if (!product || !variant) continue;
+      await prisma.cartItem.upsert({
+        where: { cartId_variantId: { cartId: customerCart.id, variantId: variant.id } },
+        update: {},
+        create: { cartId: customerCart.id, variantId: variant.id, quantity: 1 },
+      });
+    }
   }
 
-  console.log(`Seed complete: ${catalog.categories.length} categories, ${productsBySlug.size} products, ${catalog.demoReviews.length} sample reviews, ${coupons.length} coupons, 5 historical orders.`);
+  console.log(`Seed complete: ${catalog.categories.length} categories, ${productsBySlug.size} products, ${catalog.demoReviews.length} sample reviews, ${coupons.length} coupons${demoCustomer ? ', 5 demo orders and accounts' : ''}.`);
 }
 
 main().catch((error) => {

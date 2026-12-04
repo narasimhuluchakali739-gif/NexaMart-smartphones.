@@ -8,6 +8,32 @@ import { refreshProductReviewSummary } from '../services/reviews';
 
 export const adminRouter = Router();
 
+adminRouter.get('/catalog-health', async (_req, res) => {
+  const [categories, activeProductCount, productsMissingVariants] = await Promise.all([
+    prisma.category.findMany({
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, slug: true, isActive: true },
+    }),
+    prisma.product.count({ where: { isActive: true, category: { isActive: true } } }),
+    prisma.product.count({ where: { isActive: true, category: { isActive: true }, variants: { none: { isActive: true } } } }),
+  ]);
+  const counts = await prisma.product.groupBy({
+    by: ['categoryId'],
+    where: { isActive: true, category: { isActive: true } },
+    _count: { _all: true },
+  });
+  const countByCategory = new Map(counts.map((row) => [row.categoryId, row._count._all]));
+  const categoryHealth = categories.map((category) => ({
+    name: category.name,
+    slug: category.slug,
+    active: category.isActive,
+    activeProducts: category.isActive ? countByCategory.get(category.id) ?? 0 : 0,
+    required: 30,
+  }));
+  const healthy = categories.length === 10 && categoryHealth.every((category) => category.active && category.activeProducts >= category.required) && activeProductCount >= 300 && productsMissingVariants === 0;
+  res.json({ healthy, expectedCategories: 10, actualCategories: categories.length, activeProductCount, productsMissingVariants, categories: categoryHealth });
+});
+
 adminRouter.get('/reviews', async (req, res) => {
   const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
   const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit) || 20)));

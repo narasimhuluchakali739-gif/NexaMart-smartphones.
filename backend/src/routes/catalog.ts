@@ -19,7 +19,12 @@ const withReviewSource = <T extends { reviews: { isDemo: boolean }[] }>(product:
 };
 
 catalogRouter.get('/categories', async (_req, res) => {
-  res.json({ categories: await prisma.category.findMany({ orderBy: { name: 'asc' } }) });
+  const [categories, productGroups] = await Promise.all([
+    prisma.category.findMany({ where: { isActive: true }, orderBy: { name: 'asc' } }),
+    prisma.product.groupBy({ by: ['categoryId'], where: { isActive: true, category: { isActive: true } }, _count: { _all: true } }),
+  ]);
+  const counts = new Map(productGroups.map((group) => [group.categoryId, group._count._all]));
+  res.json({ categories: categories.map((category) => ({ ...category, productCount: counts.get(category.id) ?? 0 })) });
 });
 
 catalogRouter.get('/products/suggestions', async (req, res) => {
@@ -41,8 +46,12 @@ catalogRouter.get('/products/suggestions', async (req, res) => {
 catalogRouter.get('/products', async (req, res) => {
   const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
   const limit = Math.min(48, Math.max(1, Math.floor(Number(req.query.limit) || 12)));
-  const where: any = { isActive: true };
-  if (req.query.category) where.category = { slug: String(req.query.category).slice(0, 100) };
+  const where: any = { isActive: true, category: { isActive: true } };
+  if (req.query.slugs) {
+    const slugs = String(req.query.slugs).split(',').map((slug) => slug.trim()).filter((slug) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)).slice(0, 48);
+    where.slug = { in: slugs };
+  }
+  if (req.query.category) where.category = { slug: String(req.query.category).slice(0, 100), isActive: true };
   if (req.query.brand) where.brand = { equals: String(req.query.brand).slice(0, 100), mode: 'insensitive' };
   if (req.query.search) {
     const search = String(req.query.search).trim().slice(0, 100);
@@ -65,6 +74,9 @@ catalogRouter.get('/products', async (req, res) => {
   const minDiscount = Number(req.query.minDiscount);
   if (Number.isFinite(minDiscount) && minDiscount > 0 && minDiscount <= 100) where.discountPercent = { gte: minDiscount };
   if (req.query.featured === 'true') where.isFeatured = true;
+  if (req.query.bestseller === 'true') where.isBestseller = true;
+  if (req.query.trending === 'true') where.isTrending = true;
+  if (req.query.new === 'true') where.isNew = true;
   if (req.query.available === 'true') where.variants = { some: { isActive: true, stock: { gt: 0 } } };
   if (req.query.offer === 'true') where.discountPercent = { gt: 0 };
 
@@ -78,7 +90,7 @@ catalogRouter.get('/products', async (req, res) => {
   const [products, total, brands] = await Promise.all([
     prisma.product.findMany({ where, include: productInclude, orderBy, skip: (page - 1) * limit, take: limit }),
     prisma.product.count({ where }),
-    prisma.product.findMany({ where: { isActive: true, ...(where.category ? { category: where.category } : {}) }, distinct: ['brand'], select: { brand: true }, orderBy: { brand: 'asc' } }),
+    prisma.product.findMany({ where: { isActive: true, category: { isActive: true, ...(where.category?.slug ? { slug: where.category.slug } : {}) } }, distinct: ['brand'], select: { brand: true }, orderBy: { brand: 'asc' } }),
   ]);
   res.json({ products: products.map(withReviewSource), brands: brands.map((brand) => brand.brand), pagination: { page, limit, total, pages: Math.ceil(total / limit) } });
 });

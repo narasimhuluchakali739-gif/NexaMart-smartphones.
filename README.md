@@ -2,20 +2,21 @@
 
 NexaMart is a full-stack retail assessment project for considered everyday tech, style, carry, and home essentials. It contains a Next.js storefront, an Express/TypeScript REST API, a PostgreSQL/Prisma schema and seed, simulated payment and discounts, customer accounts, an admin workspace, automated unit tests, and Docker configuration.
 
-> **Payment notice:** The checkout is a demonstration only. No real payments are processed. Do not enter real card details. Card number and CVV fields are checked locally in the browser and are never included in API requests.
+> **Payment notice:** Checkout is a demonstration only. No real payments are processed, card details are not requested, and the sample QR is decorative and cannot be used to pay.
 
 ## Features
 
 - Responsive Indian marketplace home page, catalog search/filter/sort, product details and selectable color/size variants.
 - Persisted guest bag and wishlist, coupons, authenticated checkout quotes, order history, and order detail/tracking.
-- 60 products across 10 categories with locally stored Unsplash gallery photography; see `frontend/public/images/products/catalog/ATTRIBUTION.md` and `scripts/product-photo-sources.json` for credits.
+- 300 database-seeded products (30 per each of 10 categories) with local, credited Unsplash category photography; see `frontend/public/images/products/catalog/ATTRIBUTION.md` and `scripts/product-photo-sources.json` for credits. Photos are representative catalog photography, not manufacturer-endorsed product shots.
 - Eight clearly labelled demo reviews per product, aggregate ratings, verified-purchase review submission after delivery, helpful votes/moderation, and account-backed wishlists.
-- Customer registration/login with bcrypt password hashing and signed HTTP-only session cookies (Bearer tokens are also accepted by the API).
+- Customer registration/login with bcrypt password hashing, password recovery with development-only reset links when email is unavailable, saved profile/address management, and signed HTTP-only session cookies (Bearer tokens are also accepted by the API).
 - Server-calculated coupon/payment discounts in integer paise, displayed in INR.
-- Simulated UPI, credit/debit card, cash-on-delivery checkout, success/decline outcome, and idempotency-key handling.
+- Simulated UPI providers, card-network previews, net banking, cash on delivery, and idempotency-key handling. No card data is collected; the demo UPI QR is non-scannable.
+- Saved delivery addresses at checkout and street/address suggestions that prefill the city and postal code.
 - Conditional inventory decrement, PostgreSQL serializable checkout transaction, immutable order item snapshots, and inventory restoration on permitted cancellation.
 - Admin overview, product deactivation/creation, stock updates, state-machine order management, and customer/order summaries.
-- Ten categories, 60 distinct seeded products, multiple catalog variants, coupon samples, and five demo historical orders.
+- Ten active departments with 30 unique active products each, unique SKU/slug variants, persistent stock, sample review entries, and idempotent catalog seeding.
 - Local SVG illustrations remain as image fallbacks; product photography is stored under `frontend/public/images/products/catalog/` as WebP.
 - OpenAPI/Swagger UI at `/api/docs` and JSON at `/api/docs.json`.
 
@@ -46,7 +47,7 @@ docker-compose.yml
 - PostgreSQL 15 or newer, or Docker Desktop with Compose for the bundled local stack.
 - Git.
 
-For the quickest local preview, run the frontend dev server; it has a local demo catalog fallback so the storefront can be browsed before PostgreSQL is configured. Database-backed checkout and admin features require a working API and database.
+The storefront loads categories, products, reviews, wishlist items, orders, and account data from the API. Start PostgreSQL, apply migrations, and seed the catalog before browsing; API or database failures are shown instead of being hidden by a frontend product fallback.
 
 ## Local development
 
@@ -59,7 +60,7 @@ Copy-Item backend/.env.example backend/.env
 Copy-Item frontend/.env.example frontend/.env.local
 ```
 
-Set `DATABASE_URL` in `backend/.env` to your PostgreSQL URL and replace `JWT_SECRET` with a long random value. `NEXT_PUBLIC_API_URL` in `frontend/.env.local` should point to the API, normally `http://localhost:4000/api`.
+Set DATABASE_URL in backend/.env to your PostgreSQL URL and replace JWT_SECRET with a long random value. For local development, API_PROXY_URL points the frontend proxy to <http://localhost:4000/api>. NEXT_PUBLIC_ADDRESS_SEARCH_URL may point to a Photon-compatible address suggestion service; if the service is unavailable, customers can still enter addresses manually.
 
 ### 2. Install, migrate, seed
 
@@ -71,7 +72,7 @@ npx prisma migrate deploy
 npm run seed
 ```
 
-`migrate deploy` applies the checked-in schema migrations, including product galleries, reviews, and wishlists. The seed is repeatable: it upserts the demo catalog, explicitly unverified sample reviews, coupons, accounts, and sample orders; it does not reset existing variant stock or delete customer order history.
+`migrate deploy` applies the checked-in schema migrations, including product galleries, reviews, wishlists, reset tokens and saved addresses. The seed is repeatable: it upserts the 300-product catalog and explicitly labelled sample reviews, preserves existing stock and coupon usage, and never deletes customer accounts or order history. Demo users, coupons and sample orders are created only outside production.
 
 ### 3. Start the API and storefront
 
@@ -153,14 +154,15 @@ All routes use JSON. Errors follow `{ "error": { "code", "message", "details" } 
 | Area | Routes |
 | --- | --- |
 | Health | `GET /health`, `GET /api/health` |
-| Authentication | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`, `POST /api/auth/logout` |
+| Authentication | Register/login/logout, `GET/PATCH /api/auth/me`, password change, development-only password reset request and password reset |
+| Saved addresses | `GET/POST /api/account/addresses`, set a default address, delete an address (authenticated) |
 | Catalog | `GET /api/categories`, `GET /api/products`, suggestions, `GET /api/products/:slug`, product image galleries |
 | Reviews | Product review list/create, review edit/delete, helpful voting; admin moderation |
 | Wishlist | `GET /api/wishlist`, `POST/DELETE /api/wishlist/:slug` |
 | Customer cart | `GET /api/cart`, `POST /api/cart/items`, `PATCH /api/cart/items/:itemId`, `DELETE /api/cart/items/:itemId`, `POST /api/cart/merge` |
 | Checkout/coupons | `POST /api/checkout/quote`, `POST /api/orders/checkout`, `POST /api/coupons/validate`, `GET /api/coupons/available` |
 | Customer orders | `GET /api/orders`, `GET /api/orders/:id` |
-| Admin | `GET /api/admin/overview`, products/inventory/orders/customers routes under `/api/admin` |
+| Admin | `GET /api/admin/overview`, protected `GET /api/admin/catalog-health`, products/inventory/orders/customers routes under `/api/admin` |
 | API docs | `GET /api/docs`, `GET /api/docs.json` |
 
 Cookie-authenticated browser calls require credentials; API clients may use `Authorization: Bearer <token>`. Checkout requires `Idempotency-Key`. Admin API routes check the user role server-side.
@@ -184,12 +186,16 @@ Backend unit coverage includes discount thresholds/caps/stacking, order-transiti
 ## Deployment outline
 
 1. **Database:** create managed PostgreSQL on Neon or Supabase. Store its pooled/runtime connection string and direct migration connection string as protected provider variables as appropriate.
-2. **API:** deploy `backend/` on Render or Railway using its Dockerfile or Node service. Configure `DATABASE_URL`, a unique random `JWT_SECRET`, `PORT`, `FRONTEND_URL`, and `NODE_ENV=production`. Keep `SEED_ON_START=false` for production. Run `npx prisma migrate deploy` as a release/pre-deploy command; seed only when deliberately initializing a demo database.
-3. **Storefront:** import `frontend/` into Vercel. Set `NEXT_PUBLIC_API_URL` to the public API's `/api` URL at build time.
-4. **CORS/cookies:** set the API `FRONTEND_URL` to the exact deployed frontend origin, including scheme. Use HTTPS for both. Browser cookie auth requires same-site compatible domains; if hosting on unrelated domains, configure cookie domain/same-site policy and validate it in production before launch.
-5. **Health check:** configure provider health checks to `GET /health`.
+2. **API:** deploy `backend/` on Render or Railway using its Dockerfile or Node service. Configure `DATABASE_URL`, a unique random `JWT_SECRET`, `PORT`, `FRONTEND_URL`, and `NODE_ENV=production`. Keep `SEED_ON_START=false`; the container applies migrations before starting. For initial catalog population, run `npm run prisma:migrate` and then `npm run seed:catalog` once against the intended persistent database. In production the seed inserts the catalog and sample-labelled review records; it skips demo accounts, demo coupons and historical sample orders.
+   - **If hosting the API on Vercel:** create a separate Vercel project with **Root Directory** set to `backend`. Set `DATABASE_URL` to a reachable managed PostgreSQL connection string (never `localhost`), `JWT_SECRET` to a random value of at least 32 characters, and `FRONTEND_URL` to the exact deployed storefront origin (for example `https://your-storefront.vercel.app`). Vercel sets `NODE_ENV=production` automatically. Use the default install/build settings; the build generates Prisma Client. Apply migrations and seed the remote database separately before using catalog and checkout routes. After deployment, verify `https://<api-domain>/health` and `https://<api-domain>/api/categories`.
+3. **Storefront:** import `frontend/` into Vercel. Set `NEXT_PUBLIC_API_URL=/api` and `API_PROXY_URL=https://<your-api-host>/api` at build time. The Next rewrite proxies same-origin browser calls through to the API so the HTTP-only session cookie remains first-party. Configure the API origin as the destination; do not use `localhost` for a deployed build.
+4. **Production catalog verification:** after deployment and seeding, set `API_BASE_URL=https://<your-api-host>/api`, `STOREFRONT_URL=https://<your-storefront-host>`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`, then run `npm run verify:catalog` from `backend/`. It checks the live category counts, unique product slugs and SKUs, image responses, and the authenticated catalog-health endpoint without changing data. Alternatively, sign in through the API and pass `ADMIN_BEARER_TOKEN`.
+5. **CORS/cookies:** set the API `FRONTEND_URL` to the exact deployed frontend origin, including scheme. Use HTTPS for both. With the same-origin storefront rewrite, browser calls and cookies remain on the storefront origin.
+6. **Health check:** configure provider health checks to `GET /health`.
 
 Never deploy the demo credentials, local database password, or sample JWT secret. The current HTTP-only cookie is `SameSite=Lax`; a cross-site frontend/API production arrangement may require a reviewed `SameSite=None; Secure` configuration plus CSRF controls.
+
+Vercel's `FUNCTION_INVOCATION_FAILED` screen is a generic runtime failure page. Check the failed deployment's **Runtime Logs** for the exception. Missing production `DATABASE_URL` or `JWT_SECRET`, an unreachable/incorrect database URL, and a Vercel project rooted at the repository instead of `backend/` are the first deployment settings to verify.
 
 ## Verification status and known limitations
 
@@ -197,7 +203,8 @@ Never deploy the demo credentials, local database password, or sample JWT secret
 - Frontend production build and API build/unit tests were run during implementation. Database-backed integration cases were skipped because a test database URL was not configured. A successful migration, seed, or Docker Compose boot has not been verified.
 - Actual browser screenshots have not been captured. `screenshots/README.md` records the requested gallery and its pending status; the asset illustrations are product art, not screenshots.
 - The gateway is simulated only. There is no external processor, email, SMS, shipping provider, refund integration, or real card authorization.
-- The storefront carries a local demo catalog fallback to remain browseable before the API is ready; an initialized database/API should be used for checkout and admin verification.
+- The production database must be explicitly migrated and seeded; migrations alone do not create categories or products.
+- Password reset email delivery is not configured. Production does not return reset links; configure a mail provider before enabling production reset delivery.
 - The Swagger document is a starter contract for the primary endpoints and is not yet an exhaustive schema for every body and response.
 - The implementation needs a full database-backed integration pass and real browser accessibility/responsive review before being described as production-ready.
 
