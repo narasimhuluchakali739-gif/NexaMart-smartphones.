@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=.vscode/render.yaml.schema.json
 databases:
   - name: nexamart-db
     databaseName: nexamart
@@ -39,7 +40,7 @@ services:
           name: nexamart-db
           property: connectionString
       - key: JWT_SECRET
-        generateValue: true
+        sync: false
       - key: FRONTEND_URL
         fromService:
           type: web
