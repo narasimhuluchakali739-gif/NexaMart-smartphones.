@@ -12,6 +12,8 @@ export type Variant = {
 
 export type ProductImage = { id?: string; url: string; alt: string; sortOrder: number };
 
+export type Category = { id: string; name: string; slug: string; description: string; accentColor: string; imageUrl: string; productCount: number };
+
 export type Product = {
   id?: string;
   name: string;

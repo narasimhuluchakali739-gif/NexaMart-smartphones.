@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { Heart } from 'lucide-react';
 import { ProductCard } from '@/components/ProductCard';
-import { demoProducts } from '@/lib/catalog';
 import { api } from '@/lib/api';
 import { useCart } from '@/store/cart';
 import type { Product } from '@/types';
@@ -11,20 +10,28 @@ import type { Product } from '@/types';
 export default function WishlistPage() {
   const saved = useCart((s) => s.savedSlugs);
   const toggleSaved = useCart((s) => s.toggleSaved);
-  const [products, setProducts] = useState(demoProducts);
+  const [products, setProducts] = useState<Product[]>([]);
   const [synced, setSynced] = useState(false);
   const removeSaved = async (slug: string) => {
     await api(`/wishlist/${slug}`, { method: 'DELETE' }).catch(() => undefined);
     toggleSaved(slug);
   };
-  useEffect(() => { api<{ products: Product[] }>('/products?limit=48').then((r) => { if (r.products.length) setProducts(r.products); }).catch(() => undefined); }, []);
-  useEffect(() => { api<{ products: Product[] }>('/wishlist').then(({ products: serverProducts }) => {
-    setSynced(true);
-    const serverSlugs = serverProducts.map((product) => product.slug);
-    const missing = useCart.getState().savedSlugs.filter((slug) => !serverSlugs.includes(slug));
-    void Promise.all(missing.map((slug) => api(`/wishlist/${slug}`, { method: 'POST' }).catch(() => undefined)));
-    useCart.getState().setSavedSlugs([...new Set([...serverSlugs, ...missing])]);
-  }).catch(() => setSynced(false)); }, []);
+  useEffect(() => {
+    let active=true;
+    api<{ products: Product[] }>('/wishlist').then(({ products: serverProducts }) => {
+      if(!active)return;
+      setSynced(true);
+      const serverSlugs = serverProducts.map((product) => product.slug);
+      useCart.getState().setSavedSlugs(serverSlugs);
+      setProducts(serverProducts);
+    }).catch(() => {
+      if(!active)return;
+      setSynced(false);
+      const slugs=useCart.getState().savedSlugs;
+      if(slugs.length) api<{products:Product[]}>(`/products?slugs=${encodeURIComponent(slugs.join(','))}&limit=48`).then(({products:localProducts})=>{if(active)setProducts(localProducts)}).catch(()=>undefined);
+    });
+    return()=>{active=false};
+  }, []);
   const finds = useMemo(() => products.filter((p) => saved.includes(p.slug)), [products, saved]);
 
   return <>

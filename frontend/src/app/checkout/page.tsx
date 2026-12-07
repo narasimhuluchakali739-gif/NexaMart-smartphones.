@@ -1,35 +1,481 @@
 'use client';
+
 import Link from 'next/link';
-import { useEffect,useRef,useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight,Check,Clock3, CreditCard, LoaderCircle, QrCode,ShieldCheck } from 'lucide-react';
-import { api,ApiError } from '@/lib/api';
+import {
+  ArrowRight, Banknote, Check, ChevronDown, Clock3, CreditCard, Landmark,
+  LoaderCircle, LockKeyhole, MapPin, PackageCheck, QrCode, ShieldCheck, Tag,
+  Truck, Wallet,
+} from 'lucide-react';
+import { AddressAutocomplete, type AddressSuggestion } from '@/components/AddressAutocomplete';
+import { api, ApiError } from '@/lib/api';
 import { useCart } from '@/store/cart';
 import { formatINR } from '@/lib/catalog';
 import type { CartLine } from '@/types';
-type Method='UPI_PAYTM'|'UPI_PHONEPE'|'UPI_GPAY'|'CREDIT_CARD'|'DEBIT_CARD'|'COD';
-type Quote={subtotalCents:number;couponDiscountCents:number;paymentDiscountCents:number;shippingCents:number;totalCents:number;paymentOfferLabel:string|null;savingsCents:number};
-type User={id:string;email:string;name:string;phone?:string;role:string};
-const methods:{id:Method;name:string;mark:string}[]=[{id:'UPI_PAYTM',name:'Paytm',mark:'P'},{id:'UPI_PHONEPE',name:'PhonePe',mark:'पे'},{id:'UPI_GPAY',name:'Google Pay',mark:'G'},{id:'CREDIT_CARD',name:'Credit card',mark:'▣'},{id:'DEBIT_CARD',name:'Debit card',mark:'▤'},{id:'COD',name:'Cash on delivery',mark:'?'}];
-const luhn=(value:string)=>{const digits=value.replace(/\D/g,'');if(digits.length<13||digits.length>19)return false;let sum=0,alt=false;for(let i=digits.length-1;i>=0;i--){let n=Number(digits[i]);if(alt){n*=2;if(n>9)n-=9}sum+=n;alt=!alt}return sum%10===0};
-export default function CheckoutPage(){
- const items=useCart(s=>s.items),coupon=useCart(s=>s.coupon),setCoupon=useCart(s=>s.setCoupon),clearCoupon=useCart(s=>s.clearCoupon),clear=useCart(s=>s.clear);const router=useRouter();const [user,setUser]=useState<User|null>(null),[authChecked,setAuthChecked]=useState(false),[method,setMethod]=useState<Method>('UPI_GPAY'),[network,setNetwork]=useState('HDFC'),[quote,setQuote]=useState<Quote|null>(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[loading,setLoading]=useState(false),[qrLoading,setQrLoading]=useState(false),[couponEntry,setCouponEntry]=useState(coupon),[couponNote,setCouponNote]=useState('');const [card,setCard]=useState({name:'',number:'',expiry:'',cvv:''});const [shipping,setShipping]=useState({name:'',email:'',phone:'',address:'',city:'',postalCode:'',country:'India'});const idempotency=useRef(`nexa-${typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():Date.now()}`);
- useEffect(()=>{api<{user:User}>('/auth/me').then(async ({user})=>{setUser(user);setShipping(s=>({...s,name:user.name,email:user.email,phone:user.phone||s.phone}));await api('/cart/merge',{method:'POST',body:JSON.stringify({items:items.map((line:CartLine)=>({variantId:line.variant.sku,quantity:line.quantity}))})})}).catch(()=>{}).finally(()=>setAuthChecked(true))},[]);
- useEffect(()=>{if(!user||items.length===0){setQuote(null);return}let live=true;api<Quote>('/checkout/quote',{method:'POST',body:JSON.stringify({couponCode:coupon||null,paymentMethod:method,cardNetwork:network})}).then(q=>{if(live){setQuote(q);setError('')}}).catch(e=>{if(live){setQuote(null);setError(e.message)}});return()=>{live=false}},[user,method,network,coupon,items]);
- const patchShipping=(key:keyof typeof shipping,value:string)=>setShipping(s=>({...s,[key]:value}));
- const applyCoupon=async()=>{const value=couponEntry.trim().toUpperCase();if(!value){setCouponNote('Type in a code first.');return}try{const q=await api<Quote>('/checkout/quote',{method:'POST',body:JSON.stringify({couponCode:value,paymentMethod:method,cardNetwork:network})});setCoupon(value);setQuote(q);setCouponNote(`${value} is in — you saved ${formatINR(q.couponDiscountCents)}.`);setError('')}catch(e){setCouponNote(e instanceof Error?e.message:'That code did not work.')}};
- const submit=async(outcome:'SUCCESS'|'DECLINED')=>{setError('');setMessage('');if(!shipping.name||!shipping.email||!shipping.phone||!shipping.address||!shipping.city||!shipping.postalCode){setError('Please fill in each shipping detail before continuing.');return}if(method==='CREDIT_CARD'||method==='DEBIT_CARD'){if(!card.name||!luhn(card.number)||!/^\d{2}\/\d{2}$/.test(card.expiry)||card.cvv.length<3){setError('Check your test card details. Use a provided test preset to autofill.');return}}setLoading(true);try{await api('/cart/merge',{method:'POST',body:JSON.stringify({items:items.map(line=>({variantId:line.variant.sku,quantity:line.quantity}))})});const result=await api<{order:{id:string}}>('/orders/checkout',{method:'POST',headers:{'Idempotency-Key':idempotency.current},body:JSON.stringify({couponCode:coupon||null,paymentMethod:method,cardNetwork:network,paymentOutcome:outcome,shipping})});clear();router.push(`/orders/${result.order.id}?placed=1`)}catch(e){if(e instanceof ApiError&&e.status===402)setError('Payment declined. No order was placed and your bag is still here.');else setError(e instanceof Error?e.message:'We could not place that order. Your bag is unchanged.')}finally{setLoading(false)}};
- const simulateQr=async()=>{setQrLoading(true);setMessage('Waiting for your simulated UPI approval…');await new Promise(r=>setTimeout(r,1500));setQrLoading(false);setMessage('UPI scan simulated. Continue below to choose Success or Declined.');};
- const preset=(network:string)=>{setNetwork(network);const amex=network==='AXIS_AMEX';setCard({name:'TEST CUSTOMER',number:amex?'378282246310005':'4242424242424242',expiry:'12/29',cvv:amex?'1234':'123'})};
- if(!authChecked)return <div className="wrap loading-page"><LoaderCircle className="spin"/> Getting your checkout ready…</div>;
- if(!user)return <div className="wrap empty-state checkout-login"><span className="empty-icon"><CreditCard/></span><h2>One quick sign-in, then we’re there.</h2><p>Your bag stays saved here. Sign in to use your secure checkout.</p><Link className="button button-coral" href="/login?next=/checkout">Sign in to continue <ArrowRight size={15}/></Link></div>;
- return <><div className="page-top"><div className="wrap"><div className="breadcrumbs"><Link href="/">Home</Link> / <Link href="/cart">Your bag</Link> / <span>Checkout</span></div><h1 className="page-title">The last little step.</h1><p className="page-subtitle">You’re almost there. We’ve got you.</p></div></div><div className="wrap checkout-layout"><div><section className="checkout-section"><h2><span className="step-number">1</span> Where should we send it?</h2><div className="form-grid"><Field label="Full name" value={shipping.name} onChange={v=>patchShipping('name',v)} placeholder="Your name"/><Field label="Email" value={shipping.email} onChange={v=>patchShipping('email',v)} placeholder="you@example.com" type="email"/><Field label="Phone" value={shipping.phone} onChange={v=>patchShipping('phone',v)} placeholder="+91 98765 43210"/><Field label="Address" value={shipping.address} onChange={v=>patchShipping('address',v)} placeholder="Street and number" full/><Field label="City" value={shipping.city} onChange={v=>patchShipping('city',v)} placeholder="Bengaluru"/><Field label="Postal code" value={shipping.postalCode} onChange={v=>patchShipping('postalCode',v)} placeholder="560001"/><Field label="Country" value={shipping.country} onChange={v=>patchShipping('country',v)} placeholder="India" full/></div></section>
- <section className="checkout-section"><h2><span className="step-number">2</span> A little thank-you code?</h2>{coupon&&<p className="success-text">✦ {coupon} applied. <button className="plain-action" onClick={()=>{clearCoupon();setCouponEntry('');setCouponNote('')}}>Remove</button></p>}<div className="coupon-box"><input value={couponEntry} onChange={e=>setCouponEntry(e.target.value.toUpperCase())} placeholder="Try WELCOME10" aria-label="Coupon code"/><button onClick={applyCoupon}>Apply</button></div>{couponNote&&<p className={couponNote.includes('saved')?'success-text':'error-text'}>{couponNote}</p>}<div className="coupon-ideas"><span>GOOD CODES</span>{['WELCOME10','MEGA20','FLAT15'].map(code=><button key={code} onClick={()=>{setCouponEntry(code);void (async()=>{try{const q=await api<Quote>('/checkout/quote',{method:'POST',body:JSON.stringify({couponCode:code,paymentMethod:method,cardNetwork:network})});setCoupon(code);setQuote(q);setCouponNote(`${code} is in — you saved ${formatINR(q.couponDiscountCents)}.`)}catch(e){setCouponNote(e instanceof Error?e.message:'Coupon unavailable')}})()}}>{code}</button>)}</div></section>
- <section className="checkout-section"><h2><span className="step-number">3</span> How would you like to pay?</h2><div className="payment-warning"><b>DEMO / SIMULATED PAYMENT GATEWAY</b> — Don’t enter real payment details. No real money is charged. Card numbers and CVV are only checked in your browser and never sent or stored.</div><div className="payment-methods">{methods.map(m=><button key={m.id} className={`payment-method ${method===m.id?'selected':''}`} onClick={()=>{setMethod(m.id);setMessage('')}}><span className="method-mark">{m.mark}</span><b>{m.name}</b></button>)}</div>
- {method.startsWith('UPI_')&&<div className="payment-detail"><div className="form-field"><label>Your mock UPI ID</label><input className="form-input" placeholder="yourname@upi"/></div><button className="button button-soft" onClick={simulateQr} disabled={qrLoading}>{qrLoading?<LoaderCircle size={15} className="spin"/>:<QrCode size={15}/>} Scan & pay (simulated)</button></div>}
- {(method==='CREDIT_CARD'||method==='DEBIT_CARD')&&<div className="payment-detail"><div className="card-presets"><button onClick={()=>preset(method==='CREDIT_CARD'?'HDFC':'VISA')}>Test {method==='CREDIT_CARD'?'HDFC':'Visa'} card</button><button onClick={()=>preset(method==='CREDIT_CARD'?'ICICI':'MASTERCARD')}>Test {method==='CREDIT_CARD'?'ICICI':'Mastercard'} card</button><button onClick={()=>preset(method==='CREDIT_CARD'?'AXIS_AMEX':'RUPAY')}>Test {method==='CREDIT_CARD'?'Amex':'RuPay'} card</button></div>{method==='CREDIT_CARD'&&<div className="network-options">{['HDFC','ICICI','AXIS_AMEX','STANDARD'].map(n=><button className={network===n?'selected':''} key={n} onClick={()=>setNetwork(n)}>{n==='AXIS_AMEX'?'Axis / Amex':n==='STANDARD'?'Standard':n} {n==='HDFC'||n==='ICICI'?'· 10% off':''}</button>)}</div>}{method==='DEBIT_CARD'&&<div className="network-options">{['VISA','MASTERCARD','RUPAY'].map(n=><button className={network===n?'selected':''} key={n} onClick={()=>setNetwork(n)}>{n}</button>)}</div>}<div className="form-grid"><Field label="Cardholder name" value={card.name} onChange={v=>setCard(s=>({...s,name:v}))} placeholder="Name on card"/><Field label="Card number (test only)" value={card.number} onChange={v=>setCard(s=>({...s,number:v.replace(/\D/g,'').slice(0,19)}))} placeholder="4242 4242 4242 4242"/><Field label="Expiry" value={card.expiry} onChange={v=>setCard(s=>({...s,expiry:v.slice(0,5)}))} placeholder="MM/YY"/><Field label="CVV · never sent" value={card.cvv} onChange={v=>setCard(s=>({...s,cvv:v.replace(/\D/g,'').slice(0,4)}))} placeholder="•••" type="password"/></div><p className="tiny-note">These are demo-only form fields. Use the test card buttons above; no card data leaves your browser.</p></div>}
- {method==='COD'&&<div className="payment-detail cod-note"><p>Pay in cash when your good things arrive. No extra COD fee.</p></div>}<div className="payment-outcome"><span>Simulate Payment Outcome:</span><select id="outcome" defaultValue="SUCCESS"><option value="SUCCESS">Success</option><option value="DECLINED">Declined</option></select></div>{message&&<p className="success-text">{message}</p>}</section>
- {error&&<p className="error-text">{error}</p>}<button className="button button-coral place-order" disabled={loading||items.length===0} onClick={()=>submit((document.getElementById('outcome') as HTMLSelectElement)?.value as 'SUCCESS'|'DECLINED')}>{loading?<><LoaderCircle className="spin" size={16}/> One moment…</>:<>Place my order · {quote?formatINR(quote.totalCents):'…'} <ArrowRight size={16}/></>}</button></div>
- <aside className="summary-card checkout-summary"><h2>The good things, together.</h2>{items.map(line=><div className="checkout-item" key={line.variantId}><img src={line.product.imageUrl} alt=""/><div><b>{line.product.name}</b><small>{line.variant.name} · Qty {line.quantity}</small></div><strong>{formatINR(line.variant.priceCents*line.quantity)}</strong></div>)}{quote?<><div className="summary-row"><span>Item total</span><b>{formatINR(quote.subtotalCents)}</b></div>{quote.couponDiscountCents>0&&<div className="summary-row discount"><span>Coupon · {coupon}</span><b>−{formatINR(quote.couponDiscountCents)}</b></div>}{quote.paymentDiscountCents>0&&<div className="summary-row discount"><span>{quote.paymentOfferLabel||'Payment offer'}</span><b>−{formatINR(quote.paymentDiscountCents)}</b></div>}<div className="summary-row"><span>Delivery</span><b>{quote.shippingCents?formatINR(quote.shippingCents):'On us'}</b></div><div className="summary-total"><span>Today’s total</span><b>{formatINR(quote.totalCents)}</b></div><p className="savings-note">✦ You’re saving {formatINR(quote.savingsCents)} today</p></>:<p className="summary-note">Getting your verified total…</p>}<div className="secure-note"><ShieldCheck/> Encrypted details. Simulated payment.</div><p className="tiny-note">No real payment is collected. Your test card details never leave this page.</p></aside></div></>
+
+type Method = 'UPI_PAYTM' | 'UPI_PHONEPE' | 'UPI_GPAY' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'NET_BANKING' | 'COD';
+type Quote = {
+  subtotalCents: number;
+  couponDiscountCents: number;
+  paymentDiscountCents: number;
+  shippingCents: number;
+  totalCents: number;
+  paymentOfferLabel: string | null;
+  savingsCents: number;
+};
+type User = { id: string; email: string; name: string; phone?: string; role: string };
+type SavedAddress = {
+  id: string;
+  label: string;
+  recipientName: string;
+  phone: string;
+  address: string;
+  city: string;
+  postalCode: string;
+  country: string;
+  isDefault: boolean;
+};
+type Shipping = { name: string; email: string; phone: string; address: string; city: string; postalCode: string; country: string };
+type PaymentTab = 'upi' | 'cards' | 'netbanking' | 'cod';
+
+const qrSize = 29;
+const demoQrModules = (() => {
+  const dark: Array<{ x: number; y: number }> = [];
+  const finder = (x: number, y: number, left: number, top: number) => {
+    const dx = x - left;
+    const dy = y - top;
+    if (dx < 0 || dy < 0 || dx > 6 || dy > 6) return null;
+    return dx === 0 || dy === 0 || dx === 6 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4);
+  };
+  for (let y = 0; y < qrSize; y += 1) {
+    for (let x = 0; x < qrSize; x += 1) {
+      const fixed = finder(x, y, 0, 0) ?? finder(x, y, qrSize - 7, 0) ?? finder(x, y, 0, qrSize - 7);
+      if (fixed ?? ((x * 17 + y * 31 + x * y * 3) % 9 < 4)) dark.push({ x: x + 2, y: y + 2 });
+    }
+  }
+  return dark;
+})();
+
+function PaymentLogo({ brand }: { brand: 'paytm' | 'phonepe' | 'gpay' | 'upi' | 'visa' | 'mastercard' | 'rupay' | 'amex' }) {
+  if (brand === 'mastercard') {
+    return <span className="payment-logo payment-logo-mastercard" aria-label="Mastercard"><i /><i /><b>mastercard</b></span>;
+  }
+  if (brand === 'paytm') {
+    return <span className="payment-logo payment-logo-paytm" aria-label="Paytm"><b>pay</b><i>tm</i></span>;
+  }
+  if (brand === 'phonepe') {
+    return <span className="payment-logo payment-logo-phonepe" aria-label="PhonePe"><i>P</i></span>;
+  }
+  if (brand === 'gpay') {
+    return <span className="payment-logo payment-logo-gpay" aria-label="Google Pay"><b>G</b><span>Pay</span></span>;
+  }
+  if (brand === 'upi') {
+    return <span className="payment-logo payment-logo-upi" aria-label="UPI"><i /><i /><b>UPI</b></span>;
+  }
+  const labels = { paytm: 'paytm', phonepe: 'PhonePe', visa: 'VISA', rupay: 'RuPay', amex: 'AMEX' };
+  return <span className={'payment-logo payment-logo-' + brand} aria-label={labels[brand]}>{labels[brand]}</span>;
 }
-function Field({label,value,onChange,placeholder,type='text',full=false}:{label:string;value:string;onChange:(value:string)=>void;placeholder:string;type?:string;full?:boolean}){return <div className={`form-field ${full?'full':''}`}><label>{label}</label><input required className="form-input" type={type} value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder}/></div>}
+
+function DemoQr() {
+  return (
+    <svg className="demo-qr" viewBox="0 0 33 33" role="img" aria-label="Decorative, non-scannable demo payment code">
+      <rect width="33" height="33" rx="2" fill="white" />
+      {demoQrModules.map(({ x, y }) => <rect key={x + '-' + y} x={x} y={y} width="1" height="1" rx=".12" fill="#213a30" />)}
+    </svg>
+  );
+}
+
+function FormField({
+  id, label, value, onChange, placeholder, type = 'text', full = false, autoComplete,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  type?: string;
+  full?: boolean;
+  autoComplete?: string;
+}) {
+  return (
+    <div className={'form-field ' + (full ? 'full' : '')}>
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        required
+        className="form-input"
+        type={type}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+      />
+    </div>
+  );
+}
+
+export default function CheckoutPage() {
+  const items = useCart((state) => state.items);
+  const coupon = useCart((state) => state.coupon);
+  const setCoupon = useCart((state) => state.setCoupon);
+  const clearCoupon = useCart((state) => state.clearCoupon);
+  const clear = useCart((state) => state.clear);
+  const router = useRouter();
+  const [user, setUser] = useState<User | null>(null);
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [method, setMethod] = useState<Method>('UPI_GPAY');
+  const [cardNetwork, setCardNetwork] = useState('HDFC');
+  const [selectedBank, setSelectedBank] = useState('HDFC Bank');
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [qrLoading, setQrLoading] = useState(false);
+  const [couponEntry, setCouponEntry] = useState(coupon);
+  const [couponNote, setCouponNote] = useState('');
+  const [shipping, setShipping] = useState<Shipping>({
+    name: '', email: '', phone: '', address: '', city: '', postalCode: '', country: 'India',
+  });
+  const idempotency = useRef('nexa-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now()));
+
+  useEffect(() => {
+    let active = true;
+    api<{ user: User }>('/auth/me')
+      .then(async ({ user: profile }) => {
+        if (!active) return;
+        setUser(profile);
+        setShipping((current) => ({ ...current, name: profile.name, email: profile.email, phone: profile.phone || current.phone }));
+        try {
+          const response = await api<{ addresses: SavedAddress[] }>('/account/addresses');
+          if (!active) return;
+          setSavedAddresses(response.addresses);
+          const preferred = response.addresses.find((address) => address.isDefault) || response.addresses[0];
+          if (preferred) {
+            setShipping((current) => ({
+              ...current,
+              name: preferred.recipientName || current.name,
+              phone: preferred.phone || current.phone,
+              address: preferred.address,
+              city: preferred.city,
+              postalCode: preferred.postalCode,
+              country: preferred.country,
+            }));
+          }
+        } catch {
+          // Saved addresses are optional. The delivery form remains editable.
+        }
+        try {
+          await api('/cart/merge', {
+            method: 'POST',
+            body: JSON.stringify({ items: items.map((line: CartLine) => ({ variantId: line.variant.sku, quantity: line.quantity })) }),
+          });
+        } catch {
+          // Checkout can retry the cart merge when the order is submitted.
+        }
+      })
+      .catch(() => {})
+      .finally(() => { if (active) setAuthChecked(true); });
+    return () => { active = false; };
+  }, []);
+
+  const activeTab: PaymentTab = method.startsWith('UPI_')
+    ? 'upi'
+    : method === 'CREDIT_CARD' || method === 'DEBIT_CARD'
+      ? 'cards'
+      : method === 'NET_BANKING' ? 'netbanking' : 'cod';
+  const isCard = activeTab === 'cards';
+
+  useEffect(() => {
+    if (!user || items.length === 0) {
+      setQuote(null);
+      return;
+    }
+    let active = true;
+    api<Quote>('/checkout/quote', {
+      method: 'POST',
+      body: JSON.stringify({ couponCode: coupon || null, paymentMethod: method, cardNetwork: isCard ? cardNetwork : null }),
+    })
+      .then((value) => { if (active) { setQuote(value); setError(''); } })
+      .catch((cause) => { if (active) { setQuote(null); setError(cause instanceof Error ? cause.message : 'We could not refresh your order total.'); } });
+    return () => { active = false; };
+  }, [user, method, cardNetwork, isCard, coupon, items]);
+
+  const updateShipping = (key: keyof Shipping, value: string) => {
+    setShipping((current) => ({ ...current, [key]: value }));
+  };
+
+  const applySuggestion = (suggestion: AddressSuggestion) => {
+    setShipping((current) => ({
+      ...current,
+      address: suggestion.streetLine,
+      city: suggestion.city || current.city,
+      postalCode: suggestion.postalCode || current.postalCode,
+      country: suggestion.country || current.country,
+    }));
+  };
+
+  const useSavedAddress = (id: string) => {
+    const address = savedAddresses.find((item) => item.id === id);
+    if (!address) return;
+    setShipping((current) => ({
+      ...current,
+      name: address.recipientName || current.name,
+      phone: address.phone || current.phone,
+      address: address.address,
+      city: address.city,
+      postalCode: address.postalCode,
+      country: address.country,
+    }));
+    setMessage('Saved delivery details added.');
+  };
+
+  const quoteForCoupon = async (code: string) => api<Quote>('/checkout/quote', {
+    method: 'POST',
+    body: JSON.stringify({
+      couponCode: code,
+      paymentMethod: method,
+      cardNetwork: isCard ? cardNetwork : null,
+    }),
+  });
+
+  const applyCoupon = async () => {
+    const code = couponEntry.trim().toUpperCase();
+    if (!code) { setCouponNote('Enter a code to check it.'); return; }
+    try {
+      const nextQuote = await quoteForCoupon(code);
+      setCoupon(code);
+      setQuote(nextQuote);
+      setCouponNote('Code applied. You saved ' + formatINR(nextQuote.couponDiscountCents) + '.');
+      setError('');
+    } catch (cause) {
+      setCouponNote(cause instanceof Error ? cause.message : 'That code is not available.');
+    }
+  };
+
+  const selectTab = (tab: PaymentTab) => {
+    setMessage('');
+    if (tab === 'upi') { setMethod('UPI_GPAY'); setCardNetwork(''); }
+    if (tab === 'cards') { setMethod('CREDIT_CARD'); setCardNetwork('HDFC'); }
+    if (tab === 'netbanking') { setMethod('NET_BANKING'); setCardNetwork(''); }
+    if (tab === 'cod') { setMethod('COD'); setCardNetwork(''); }
+  };
+
+  const simulateScan = async () => {
+    setQrLoading(true);
+    setMessage('Demo scan complete. No payment was started.');
+    await new Promise((resolve) => window.setTimeout(resolve, 900));
+    setQrLoading(false);
+  };
+
+  const placeOrder = async () => {
+    setError('');
+    setMessage('');
+    if (!shipping.name.trim() || !shipping.email.trim() || !shipping.phone.trim() || !shipping.address.trim() || !shipping.city.trim() || !shipping.postalCode.trim() || !shipping.country.trim()) {
+      setError('Complete the required delivery details to continue.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(shipping.email)) {
+      setError('Enter a valid email address for delivery updates.');
+      return;
+    }
+    if (shipping.phone.replace(/\D/g, '').length < 7) {
+      setError('Enter a valid phone number for the delivery team.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await api('/cart/merge', {
+        method: 'POST',
+        body: JSON.stringify({ items: items.map((line) => ({ variantId: line.variant.sku, quantity: line.quantity })) }),
+      });
+      const result = await api<{ order: { id: string } }>('/orders/checkout', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotency.current },
+        body: JSON.stringify({
+          couponCode: coupon || null,
+          paymentMethod: method,
+          cardNetwork: isCard ? cardNetwork || null : null,
+          paymentOutcome: 'SUCCESS',
+          shipping,
+        }),
+      });
+      clear();
+      router.push('/orders/' + result.order.id + '?placed=1');
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 402) setError('The demo payment was declined. Your bag is unchanged.');
+      else setError(cause instanceof Error ? cause.message : 'We could not place the demo order. Your bag is unchanged.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!authChecked) return <div className="wrap loading-page"><LoaderCircle className="spin" /> Preparing secure checkout...</div>;
+  if (!user) {
+    return (
+      <div className="wrap empty-state checkout-login">
+        <span className="empty-icon"><CreditCard /></span>
+        <h2>Sign in to finish your order.</h2>
+        <p>Your bag is saved. Sign in to choose delivery and demo payment options.</p>
+        <Link className="button button-coral" href="/login?next=/checkout">Sign in to continue <ArrowRight size={15} /></Link>
+      </div>
+    );
+  }
+  if (items.length === 0) {
+    return (
+      <div className="wrap empty-state checkout-login">
+        <span className="empty-icon"><PackageCheck /></span>
+        <h2>Your bag is ready for a good find.</h2>
+        <p>Add an item before starting checkout.</p>
+        <Link className="button button-coral" href="/products">Browse the collection <ArrowRight size={15} /></Link>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="page-top checkout-page-top">
+        <div className="wrap">
+          <div className="breadcrumbs"><Link href="/">Home</Link> / <Link href="/cart">Your bag</Link> / <span>Checkout</span></div>
+          <div className="checkout-heading">
+            <div><span className="eyebrow">A CALM, SECURE CHECKOUT</span><h1 className="page-title">A few details, then it is yours.</h1><p className="page-subtitle">Choose delivery and a payment option that suits you.</p></div>
+            <div className="checkout-lock"><LockKeyhole size={16} /><span>Private and secure</span></div>
+          </div>
+          <div className="checkout-progress"><span className="complete"><i><Check size={12} /></i> Bag</span><b /><span className="active"><i>2</i> Delivery & payment</span><b /><span><i>3</i> Confirmation</span></div>
+        </div>
+      </div>
+
+      <div className="wrap checkout-layout checkout-layout-pro">
+        <div className="checkout-main">
+          <section className="checkout-section checkout-card">
+            <div className="checkout-section-title"><span className="checkout-step">01</span><div><h2>Delivery address</h2><p>Where should we send your order?</p></div><MapPin className="checkout-title-icon" /></div>
+            {savedAddresses.length > 0 && (
+              <label className="saved-address-select">
+                <span>Use an address from your account</span>
+                <span className="select-wrap"><select defaultValue="" onChange={(event) => useSavedAddress(event.target.value)}><option value="">Choose a saved address</option>{savedAddresses.map((address) => <option key={address.id} value={address.id}>{address.label} - {address.address}, {address.city}</option>)}</select><ChevronDown size={15} /></span>
+              </label>
+            )}
+            <div className="form-grid checkout-form-grid">
+              <FormField id="shipping-name" label="Full name" autoComplete="name" value={shipping.name} onChange={(value) => updateShipping('name', value)} placeholder="Name for the delivery" />
+              <FormField id="shipping-email" label="Email for order updates" autoComplete="email" type="email" value={shipping.email} onChange={(value) => updateShipping('email', value)} placeholder="you@example.com" />
+              <FormField id="shipping-phone" label="Mobile number" autoComplete="tel" type="tel" value={shipping.phone} onChange={(value) => updateShipping('phone', value)} placeholder="+91 98765 43210" full />
+              <div className="form-field full">
+                <label htmlFor="shipping-address-search">Street address</label>
+                <AddressAutocomplete
+                  id="shipping-address-search"
+                  value={shipping.address}
+                  country={shipping.country}
+                  onChange={(value) => updateShipping('address', value)}
+                  onSelect={applySuggestion}
+                />
+              </div>
+              <FormField id="shipping-city" label="City / town" autoComplete="address-level2" value={shipping.city} onChange={(value) => updateShipping('city', value)} placeholder="City" />
+              <FormField id="shipping-postal" label="Postal code" autoComplete="postal-code" value={shipping.postalCode} onChange={(value) => updateShipping('postalCode', value)} placeholder="PIN code" />
+              <FormField id="shipping-country" label="Country" autoComplete="country-name" value={shipping.country} onChange={(value) => updateShipping('country', value)} placeholder="Country" full />
+            </div>
+            {message === 'Saved delivery details added.' && <p className="checkout-inline-success"><Check size={14} /> {message}</p>}
+          </section>
+
+          <section className="checkout-section checkout-card payment-card">
+            <div className="checkout-section-title"><span className="checkout-step">02</span><div><h2>Payment method</h2><p>Choose how you would like to complete this demo order.</p></div><Wallet className="checkout-title-icon" /></div>
+            <div className="demo-payment-banner"><span className="demo-lock"><ShieldCheck size={17} /></span><div><b>Demo checkout - no money will be charged</b><small>This preview does not collect card details or send a real payment. The QR below is decorative and cannot be scanned to pay.</small></div><span className="demo-badge">DEMO</span></div>
+            <div className="payment-tabs" role="tablist" aria-label="Payment methods">
+              <button type="button" className={activeTab === 'upi' ? 'active' : ''} aria-selected={activeTab === 'upi'} onClick={() => selectTab('upi')}><Wallet size={17} /><span>UPI</span><small>Apps and QR</small></button>
+              <button type="button" className={activeTab === 'cards' ? 'active' : ''} aria-selected={activeTab === 'cards'} onClick={() => selectTab('cards')}><CreditCard size={17} /><span>Cards</span><small>Credit or debit</small></button>
+              <button type="button" className={activeTab === 'netbanking' ? 'active' : ''} aria-selected={activeTab === 'netbanking'} onClick={() => selectTab('netbanking')}><Landmark size={17} /><span>Net banking</span><small>Choose your bank</small></button>
+              <button type="button" className={activeTab === 'cod' ? 'active' : ''} aria-selected={activeTab === 'cod'} onClick={() => selectTab('cod')}><Banknote size={17} /><span>Pay on delivery</span><small>Cash to courier</small></button>
+            </div>
+
+            {activeTab === 'upi' && (
+              <div className="payment-panel upi-panel">
+                <div className="upi-apps">
+                  <div className="payment-panel-heading"><h3>Choose a UPI app</h3><p>Use a familiar app in the demo preview.</p></div>
+                  <div className="upi-app-grid">
+                    <button type="button" className={method === 'UPI_GPAY' ? 'selected' : ''} onClick={() => setMethod('UPI_GPAY')}><PaymentLogo brand="gpay" /><span>Google Pay</span></button>
+                    <button type="button" className={method === 'UPI_PHONEPE' ? 'selected' : ''} onClick={() => setMethod('UPI_PHONEPE')}><PaymentLogo brand="phonepe" /><span>PhonePe</span></button>
+                    <button type="button" className={method === 'UPI_PAYTM' ? 'selected' : ''} onClick={() => setMethod('UPI_PAYTM')}><PaymentLogo brand="paytm" /><span>Paytm</span></button>
+                  </div>
+                  <div className="upi-note"><ShieldCheck size={15} /><span>No UPI ID is needed. Nothing is sent to an app; Place demo order only previews confirmation.</span></div>
+                </div>
+                <div className="demo-qr-card">
+                  <span className="qr-kicker"><QrCode size={14} /> SAMPLE CODE</span>
+                  <div className="demo-qr-frame"><DemoQr /><span>DEMO</span></div>
+                  <b>Scan preview</b>
+                  <small>Not a valid payment QR</small>
+                  <button type="button" className="button button-soft qr-simulate" disabled={qrLoading} onClick={simulateScan}>{qrLoading ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} {qrLoading ? 'Checking...' : 'Preview scan'}</button>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'cards' && (
+              <div className="payment-panel card-panel">
+                <div className="payment-panel-heading"><h3>Card options</h3><p>Choose an eligible demo offer. No card number or CVV is needed.</p></div>
+                <div className="accepted-card-brands" aria-label="Accepted card networks"><PaymentLogo brand="visa" /><PaymentLogo brand="mastercard" /><PaymentLogo brand="rupay" /><PaymentLogo brand="amex" /></div>
+                <label className="form-field card-offer-select"><span>{method === 'CREDIT_CARD' ? 'Card offer' : 'Card network'}</span><span className="select-wrap"><select value={cardNetwork} onChange={(event) => setCardNetwork(event.target.value)}>{method === 'CREDIT_CARD' ? <><option value="HDFC">HDFC Bank - eligible offer</option><option value="ICICI">ICICI Bank - eligible offer</option><option value="STANDARD">Other eligible credit card</option><option value="AXIS_AMEX">Axis / Amex card</option></> : <><option value="VISA">Visa</option><option value="MASTERCARD">Mastercard</option><option value="RUPAY">RuPay</option></>}</select><ChevronDown size={15} /></span></label>
+                <div className="card-kind-toggle" aria-label="Card type">
+                  <button type="button" className={method === 'CREDIT_CARD' ? 'selected' : ''} onClick={() => setMethod('CREDIT_CARD')}>Credit card</button>
+                  <button type="button" className={method === 'DEBIT_CARD' ? 'selected' : ''} onClick={() => { setMethod('DEBIT_CARD'); setCardNetwork('VISA'); }}>Debit card</button>
+                </div>
+                <p className="payment-helper"><LockKeyhole size={14} /> This is a visual demo. Do not enter actual card details; this checkout never asks for them.</p>
+              </div>
+            )}
+
+            {activeTab === 'netbanking' && (
+              <div className="payment-panel bank-panel">
+                <div className="payment-panel-heading"><h3>Select your bank</h3><p>Choose a bank to preview the net banking step.</p></div>
+                <div className="bank-grid">
+                  {['HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Axis Bank', 'Kotak Mahindra', 'Other banks'].map((bank) => (
+                    <button type="button" key={bank} className={selectedBank === bank ? 'selected' : ''} onClick={() => setSelectedBank(bank)}><Landmark size={17} /><span>{bank}</span>{selectedBank === bank && <Check size={14} />}</button>
+                  ))}
+                </div>
+                <p className="payment-helper"><ShieldCheck size={14} /> Bank sign-in is not opened in this demo.</p>
+              </div>
+            )}
+
+            {activeTab === 'cod' && (
+              <div className="payment-panel cod-panel"><span className="cod-icon"><PackageCheck size={20} /></span><div><h3>Cash on delivery</h3><p>Pay the delivery partner when your order arrives. Your order will be marked as payment due.</p></div></div>
+            )}
+            {message && message !== 'Saved delivery details added.' && <p className="checkout-inline-success" role="status"><Check size={14} /> {message}</p>}
+            {error && <p className="error-text checkout-error" role="alert">{error}</p>}
+          </section>
+
+          <section className="checkout-section checkout-card coupon-card">
+            <div className="checkout-section-title"><span className="checkout-step">03</span><div><h2>Offers and savings</h2><p>Apply a code or review your payment offer.</p></div><Tag className="checkout-title-icon" /></div>
+            {coupon && <p className="checkout-inline-success"><Check size={14} /> {coupon} applied. <button type="button" className="plain-action" onClick={() => { clearCoupon(); setCouponEntry(''); setCouponNote(''); }}>Remove</button></p>}
+            <div className="coupon-box"><input value={couponEntry} onChange={(event) => setCouponEntry(event.target.value.toUpperCase())} placeholder="Enter a promo code" aria-label="Promo code" /><button type="button" onClick={() => void applyCoupon()}>Apply code</button></div>
+            {couponNote && <p className={couponNote.includes('saved') ? 'success-text' : 'error-text'}>{couponNote}</p>}
+            <div className="coupon-ideas"><span>TRY A CODE</span>{['WELCOME10', 'MEGA20', 'FLAT15'].map((code) => <button type="button" key={code} onClick={() => setCouponEntry(code)}>{code}</button>)}</div>
+          </section>
+        </div>
+
+        <aside className="summary-card checkout-summary checkout-summary-pro">
+          <div className="checkout-summary-heading"><div><span className="eyebrow">ORDER SUMMARY</span><h2>Your bag, beautifully sorted.</h2></div><span className="checkout-count">{items.length}</span></div>
+          <div className="checkout-items">{items.map((line) => (
+            <div className="checkout-item" key={line.variantId}>
+              <div className="checkout-item-image"><img src={line.product.imageUrl} alt="" /></div>
+              <div className="checkout-item-copy"><b>{line.product.name}</b><small>{line.variant.name} · Qty {line.quantity}</small><strong>{formatINR(line.variant.priceCents * line.quantity)}</strong></div>
+            </div>
+          ))}</div>
+          {quote ? (
+            <>
+              <div className="summary-row"><span>Items subtotal</span><b>{formatINR(quote.subtotalCents)}</b></div>
+              {quote.couponDiscountCents > 0 && <div className="summary-row discount"><span>Promo savings</span><b>-{formatINR(quote.couponDiscountCents)}</b></div>}
+              {quote.paymentDiscountCents > 0 && <div className="summary-row discount"><span>{quote.paymentOfferLabel || 'Payment offer'}</span><b>-{formatINR(quote.paymentDiscountCents)}</b></div>}
+              <div className="summary-row"><span>Delivery</span><b>{quote.shippingCents ? formatINR(quote.shippingCents) : 'Free'}</b></div>
+              <div className="summary-total"><span>Total due</span><b>{formatINR(quote.totalCents)}</b></div>
+              {quote.savingsCents > 0 && <p className="savings-note"><Tag size={14} /> You save {formatINR(quote.savingsCents)} today</p>}
+            </>
+          ) : <p className="summary-note">Refreshing your secure total...</p>}
+          <button type="button" className="button button-coral place-order place-order-pro" disabled={loading || items.length === 0 || !quote} onClick={() => void placeOrder()}>
+            {loading ? <><LoaderCircle size={16} className="spin" /> Preparing order...</> : <>Place demo order <ArrowRight size={16} /></>}
+          </button>
+          <p className="demo-total-note">Demo only. No payment will be collected.</p>
+          <div className="secure-note"><ShieldCheck size={17} /> <span>Secure details <i /> Easy 10-day returns</span></div>
+          <div className="checkout-delivery-note"><Truck size={16} /><span>Free delivery on orders over INR 5,000</span></div>
+          <Link className="checkout-back-to-bag" href="/cart"><Clock3 size={14} /> Need a moment? Return to your bag</Link>
+        </aside>
+      </div>
+    </>
+  );
+}

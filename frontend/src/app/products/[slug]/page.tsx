@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { KeyboardEvent, TouchEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Heart, Minus, Plus, ShieldCheck, Star, Truck, X, ZoomIn } from 'lucide-react';
 import { api } from '@/lib/api';
-import { demoProducts, formatINR } from '@/lib/catalog';
+import { formatINR } from '@/lib/catalog';
 import { useCart } from '@/store/cart';
 import type { Product } from '@/types';
 import { ProductCard } from '@/components/ProductCard';
@@ -15,7 +15,10 @@ import { ProductReviews } from '@/components/ProductReviews';
 export default function ProductPage() {
   const { slug } = useParams<{ slug: string }>();
   const router = useRouter();
-  const [product, setProduct] = useState<Product | undefined>(() => demoProducts.find((item) => item.slug === slug));
+  const [product, setProduct] = useState<Product | undefined>();
+  const [related, setRelated] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [selectedSize, setSelectedSize] = useState('');
   const [selectedColor, setSelectedColor] = useState('');
@@ -29,15 +32,22 @@ export default function ProductPage() {
   const toggleSaved = useCart((state) => state.toggleSaved);
 
   useEffect(() => {
-    setProduct(demoProducts.find((item) => item.slug === slug));
-    api<{ product: Product }>(`/products/${slug}`).then((result) => {
+    let active = true;
+    setLoading(true);
+    setProduct(undefined);
+    setLoadError('');
+    api<{ product: Product }>(`/products/${slug}`).then(async (result) => {
+      if (!active) return;
       setProduct(result.product);
       const first = result.product.variants[0];
       setSelectedIndex(0);
       setSelectedSize(first?.size || result.product.sizes?.[0] || '');
       setSelectedColor(first?.color || first?.name || '');
       setImageIndex(0);
-    }).catch(() => undefined);
+      const suggestions=await api<{products:Product[]}>(`/products?category=${encodeURIComponent(result.product.category.slug)}&limit=5&sort=popular`).catch(()=>({products:[]}));
+      if(active)setRelated(suggestions.products.filter((item)=>item.slug!==result.product.slug).slice(0,4));
+    }).catch((cause) => { if(active)setLoadError(cause instanceof Error?cause.message:'This product could not be loaded from the catalog.'); }).finally(()=>{if(active)setLoading(false)});
+    return()=>{active=false};
   }, [slug]);
 
   const images = useMemo(() => {
@@ -59,7 +69,8 @@ export default function ProductPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [viewerOpen, images.length]);
 
-  if (!product) return <div className="wrap empty-state"><h2>That good find has moved on.</h2><Link className="button button-dark" href="/products">Browse everything</Link></div>;
+  if (loading) return <div className="wrap empty-state"><h2>Loading product details…</h2></div>;
+  if (!product) return <div className="wrap empty-state"><h2>{loadError||'That good find is not available.'}</h2><Link className="button button-dark" href="/products">Browse everything</Link></div>;
   if (!variant) return <div className="wrap empty-state"><h2>This find is taking a little break.</h2><Link className="button button-dark" href="/products">Browse the edit</Link></div>;
 
   const percent = product.discountPercent ?? Math.round((1 - product.priceCents / product.mrpCents) * 100);
@@ -85,7 +96,7 @@ export default function ProductPage() {
   };
 
   return <div className="wrap product-detail-page">
-    <div className="breadcrumbs"><Link href="/">Home</Link> / <Link href={`/products?category=${product.category.slug}`}>{product.category.name}</Link> / <span>{product.name}</span></div>
+    <div className="breadcrumbs"><Link href="/">Home</Link> / <Link href={`/categories/${product.category.slug}`}>{product.category.name}</Link> / <span>{product.name}</span></div>
     <div className="detail-wrap">
       <div className="product-gallery">
         <div className="gallery-main" onTouchStart={(event) => { touchStart.current = event.touches[0].clientX; }} onTouchEnd={selectImageBySwipe}>
@@ -134,7 +145,7 @@ export default function ProductPage() {
 
     <ProductReviews slug={product.slug} initialRating={product.rating} initialCount={product.reviewCount}/>
 
-    <section className="related section"><div className="section-head"><div><span className="eyebrow">YOU MIGHT ALSO LIKE</span><h2>More good <em>company.</em></h2></div><Link className="text-link" href={`/products?category=${product.category.slug}`}>Shop this category <ArrowRight size={14}/></Link></div><div className="product-grid">{demoProducts.filter((item) => item.slug!==product.slug && item.category.slug===product.category.slug).slice(0,4).map((item,index)=><ProductCard key={item.slug} product={item} index={index}/>)}</div></section>
+    {!!related.length&&<section className="related section"><div className="section-head"><div><span className="eyebrow">YOU MIGHT ALSO LIKE</span><h2>More good <em>company.</em></h2></div><Link className="text-link" href={`/categories/${product.category.slug}`}>Shop this category <ArrowRight size={14}/></Link></div><div className="product-grid">{related.map((item,index)=><ProductCard key={item.slug} product={item} index={index}/>)}</div></section>}
 
     {viewerOpen && <div className="gallery-viewer" role="dialog" aria-modal="true" aria-label={`${product.name} image gallery`} onMouseDown={(event) => { if (event.target === event.currentTarget) setViewerOpen(false); }} onTouchStart={(event) => { touchStart.current = event.touches[0].clientX; }} onTouchEnd={selectImageBySwipe}>
       <button className="viewer-close" onClick={() => setViewerOpen(false)} aria-label="Close gallery"><X size={22}/></button>

@@ -8,6 +8,7 @@
     "start": "node dist/src/server.js",
     "seed": "tsx prisma/seed.ts",
     "seed:catalog": "tsx prisma/seed.ts",
+    "seed:if-empty": "tsx prisma/seed-if-empty.ts",
     "verify:catalog": "node ../scripts/verify-catalog.mjs",
     "test": "vitest run",
     "test:watch": "vitest",

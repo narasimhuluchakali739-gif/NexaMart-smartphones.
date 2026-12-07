@@ -3,7 +3,6 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Star, ThumbsUp } from 'lucide-react';
 import { api } from '@/lib/api';
-import { demoReviewsFor } from '@/lib/catalog';
 import type { ProductReview } from '@/types';
 
 type ReviewSummary = { averageRating: number; total: number; demoOnly: boolean; includesDemo?: boolean };
@@ -28,6 +27,7 @@ export function ProductReviews({ slug, initialRating, initialCount }: { slug: st
   const [editing, setEditing] = useState<ProductReview | null>(null);
   const [draft, setDraft] = useState({ rating: 5, title: '', body: '' });
   const [note, setNote] = useState('');
+  const [loadError, setLoadError] = useState('');
   const [posting, setPosting] = useState(false);
 
   const loadReviews = useCallback(async () => {
@@ -36,15 +36,14 @@ export function ProductReviews({ slug, initialRating, initialCount }: { slug: st
     try {
       const response = await api<ReviewPayload>(`/products/${slug}/reviews?${params}`);
       setPayload(response);
-    } catch {
-      const all = demoReviewsFor(slug).sort((a, b) => sort === 'lowest' ? a.rating-b.rating : sort === 'highest' ? b.rating-a.rating : new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime());
-      const visible = all.filter((review) => !ratingFilter || review.rating === Number(ratingFilter));
-      const averageRating = all.length ? all.reduce((sum, review) => sum + review.rating, 0) / all.length : initialRating;
+      setLoadError('');
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Reviews could not be loaded from the server.');
       setPayload({
-        reviews: visible.slice((page-1)*8, page*8),
-        summary: { averageRating, total: all.length, demoOnly: all.length > 0, includesDemo: all.length > 0 },
-        distribution: Array.from({ length: 5 }, (_, i) => ({ stars: 5-i, count: all.filter((review) => review.rating === 5-i).length })),
-        pagination: { page, pages: Math.max(1, Math.ceil(visible.length/8)), total: visible.length },
+        reviews: [],
+        summary: { averageRating: initialRating, total: 0, demoOnly: false },
+        distribution: Array.from({ length: 5 }, (_, i) => ({ stars: 5-i, count: 0 })),
+        pagination: { page, pages: 1, total: 0 },
       });
     }
   }, [slug, page, sort, ratingFilter, initialRating]);
@@ -113,6 +112,7 @@ export function ProductReviews({ slug, initialRating, initialCount }: { slug: st
     </div>
 
     <div className="review-tools"><span>{payload?.pagination.total ?? 0} reviews</span><label>Sort <select value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}><option value="helpful">Most helpful</option><option value="newest">Most recent</option><option value="highest">Highest rated</option><option value="lowest">Lowest rated</option></select></label>{ratingFilter && <button className="plain-action" onClick={() => { setRatingFilter(''); setPage(1); }}>Clear {ratingFilter} star filter ×</button>}</div>
+    {loadError&&<div className="catalog-error" role="status">{loadError}</div>}
     <div className="review-list">{payload?.reviews.map((review) => <article className="review-card" key={review.id}>
       <div className="review-author"><span className="review-avatar">{review.authorName.slice(0,1).toUpperCase()}</span><div><b>{review.authorName}</b><small>{new Date(review.createdAt).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</small></div>{review.isDemo ? <span className="review-badge demo">Sample review</span> : review.isVerifiedPurchase ? <span className="review-badge"><Check size={12}/>Verified purchase</span> : null}</div>
       <Stars value={review.rating}/><h3>{review.title}</h3><p>{review.body}</p>
