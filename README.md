@@ -193,6 +193,8 @@ The Blueprint uses `https://nexamart-api.onrender.com/api` for the proxy destina
 
 The Blueprint uses Render's **Free** plans to avoid provisioning paid resources. Free web services can sleep while idle, and a Free Postgres database expires after 30 days; choose a paid Postgres plan in Render before relying on it for persistent customer or order data.
 
+The API applies migrations before starting. If it connects to an existing database with no Prisma migration history, startup compares the database schema with the current Prisma schema. It records the migrations as applied only when they match exactly; otherwise startup stops and leaves the schema untouched so the difference can be reviewed. Do not reset a database that contains data to work around `P3005`.
+
 To repair an API service created directly from its Dockerfile, create or select a Render Postgres database and set the API service's `DATABASE_URL` to that database's **Internal Database URL**. Also set `NODE_ENV=production`, `JWT_SECRET` (at least 32 random characters), and `FRONTEND_URL` (the storefront's exact HTTPS origin), then redeploy. The Docker startup now reports a direct configuration error if `DATABASE_URL` or the production `JWT_SECRET` is missing.
 
 1. **Database:** create managed PostgreSQL on Neon or Supabase. Store its pooled/runtime connection string and direct migration connection string as protected provider variables as appropriate.
