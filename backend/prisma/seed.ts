@@ -40,12 +40,12 @@ async function main() {
     const customerHash = await bcrypt.hash('CustomerPass123!', 12);
     await prisma.user.upsert({
       where: { email: 'admin@nexamart.dev' },
-      update: { passwordHash: adminHash, role: 'ADMIN', name: 'NexaMart Admin' },
+      update: {},
       create: { email: 'admin@nexamart.dev', passwordHash: adminHash, name: 'NexaMart Admin', role: 'ADMIN' },
     });
     demoCustomer = await prisma.user.upsert({
       where: { email: 'customer@nexamart.dev' },
-      update: { passwordHash: customerHash, name: 'Jordan Lee', phone: '+91 90000 00001' },
+      update: {},
       create: { email: 'customer@nexamart.dev', passwordHash: customerHash, name: 'Jordan Lee', phone: '+91 90000 00001' },
     });
     await prisma.cart.upsert({ where: { userId: demoCustomer.id }, update: {}, create: { userId: demoCustomer.id } });
@@ -55,13 +55,14 @@ async function main() {
   for (const category of catalog.categories) {
     const saved = await prisma.category.upsert({
       where: { slug: category.slug },
-      update: { ...category, isActive: true },
+      // Production startup may fill gaps, but must not replace existing catalog edits.
+      update: {},
       create: { ...category, isActive: true },
     });
     categoryIds.set(category.slug, saved.id);
   }
 
-  const productsBySlug = new Map<string, { id: string; name: string; priceCents: number; variants: { id: string; sku: string; name: string; size: string | null; priceCents: number; stock: number }[] }>();
+  const productsBySlug = new Map<string, { id: string; name: string; priceCents: number; wasCreated: boolean; variants: { id: string; sku: string; name: string; size: string | null; priceCents: number; stock: number }[] }>();
   for (const [productIndex, item] of catalog.products.entries()) {
     const categoryId = categoryIds.get(item.categorySlug);
     if (!categoryId) throw new Error(`Missing category ${item.categorySlug} for ${item.slug}`);
@@ -90,16 +91,17 @@ async function main() {
       isNew: item.isNew,
       isActive: true,
     };
+    const existingProduct = await prisma.product.findUnique({ where: { slug: item.slug }, select: { id: true } });
     const product = await prisma.product.upsert({
       where: { slug: item.slug },
-      update: productData,
+      update: {},
       create: productData,
     });
 
     for (const [sortOrder, url] of item.images.entries()) {
       await prisma.productImage.upsert({
         where: { productId_sortOrder: { productId: product.id, sortOrder } },
-        update: { url, alt: `${product.name} product view ${sortOrder + 1}` },
+        update: {},
         create: { productId: product.id, url, alt: `${product.name} product view ${sortOrder + 1}`, sortOrder },
       });
     }
@@ -107,19 +109,10 @@ async function main() {
     const variants = [];
     for (const [variantIndex, variantInfo] of item.variants.entries()) {
       const sku = skuFor(item.slug, variantIndex);
-      const existing = await prisma.productVariant.findUnique({ where: { sku }, select: { id: true } });
       const stock = 5 + ((productIndex * 7 + variantIndex * 11) % 38);
       const variant = await prisma.productVariant.upsert({
         where: { sku },
-        update: {
-          productId: product.id,
-          name: variantInfo.name,
-          color: variantInfo.color,
-          colorHex: variantInfo.colorHex,
-          size: variantInfo.size ?? null,
-          priceCents: item.priceCents,
-          isActive: true,
-        },
+        update: {},
         create: {
           productId: product.id,
           sku,
@@ -132,11 +125,11 @@ async function main() {
           isActive: true,
         },
       });
-      // Preserve stock on repeat runs; seed a small demonstration stock only for new variants.
-      if (!existing) await prisma.productVariant.update({ where: { id: variant.id }, data: { stock } });
-      variants.push({ id: variant.id, sku, name: variantInfo.name, size: variantInfo.size ?? null, priceCents: item.priceCents, stock: variant.stock });
+      if (variant.productId === product.id) {
+        variants.push({ id: variant.id, sku: variant.sku, name: variant.name, size: variant.size, priceCents: variant.priceCents, stock: variant.stock });
+      }
     }
-    productsBySlug.set(item.slug, { id: product.id, name: product.name, priceCents: item.priceCents, variants });
+    productsBySlug.set(item.slug, { id: product.id, name: product.name, priceCents: product.priceCents, wasCreated: !existingProduct, variants });
   }
 
   for (const review of catalog.demoReviews) {
@@ -144,17 +137,7 @@ async function main() {
     if (!product) continue;
     await prisma.productReview.upsert({
       where: { seedKey: review.key },
-      update: {
-        productId: product.id,
-        authorName: review.authorName,
-        rating: review.rating,
-        title: review.title,
-        body: review.body,
-        isDemo: true,
-        isVerifiedPurchase: false,
-        isPublished: true,
-        createdAt: new Date(review.createdAt),
-      },
+      update: {},
       create: {
         productId: product.id,
         authorName: review.authorName,
@@ -169,7 +152,9 @@ async function main() {
       },
     });
   }
-  for (const product of productsBySlug.values()) await refreshProductRating(product.id);
+  for (const product of productsBySlug.values()) {
+    if (product.wasCreated) await refreshProductRating(product.id);
+  }
 
   const coupons = [
     { code: 'WELCOME10', description: 'Welcome · 10% off up to ₹2,500', type: 'PERCENTAGE' as const, value: 10, minOrderCents: 200000, maxDiscountCents: 250000, maxUses: null, expiresAt: null, isActive: true },
@@ -179,9 +164,7 @@ async function main() {
     { code: 'SOLDOUT99', description: 'Fully redeemed sample coupon', type: 'PERCENTAGE' as const, value: 99, minOrderCents: 0, maxDiscountCents: 1000000, maxUses: 1, usedCount: 1, expiresAt: null, isActive: true },
   ];
   if (process.env.NODE_ENV !== 'production') for (const coupon of coupons) {
-    const { code } = coupon;
-    const update = Object.fromEntries(Object.entries(coupon).filter(([key]) => key !== 'code' && key !== 'usedCount')) as Prisma.CouponUpdateInput;
-    await prisma.coupon.upsert({ where: { code }, update, create: coupon });
+    await prisma.coupon.upsert({ where: { code: coupon.code }, update: {}, create: coupon });
   }
 
   const history = [
@@ -229,7 +212,7 @@ async function main() {
     };
     await prisma.order.upsert({
       where: { orderNumber: orderData.orderNumber },
-      update: { ...orderData, items: { deleteMany: {}, create: item } },
+      update: {},
       create: { ...orderData, items: { create: item } },
     });
   }

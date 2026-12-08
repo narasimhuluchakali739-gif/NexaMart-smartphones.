@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env';
+import { prisma } from './config/prisma';
 import { errorHandler, notFound } from './middleware/errors';
 import { requireAdmin, requireAuth } from './middleware/auth';
 import { authRouter } from './routes/auth';
@@ -25,8 +26,16 @@ app.use(cookieParser());
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
 app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, limit: 300, standardHeaders: true, legacyHeaders: false, skip: (req) => req.path === '/health' }));
 app.get('/', (_req, res) => res.json({ ok: true, service: 'nexamart-api', health: '/health', docs: '/api/docs' }));
-app.get('/health', (_req, res) => res.json({ ok: true, service: 'nexamart-api' }));
-app.get('/api/health', (_req, res) => res.json({ ok: true, service: 'nexamart-api' }));
+const databaseHealth = async (_req: express.Request, res: express.Response) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({ ok: true, service: 'nexamart-api', database: 'connected' });
+  } catch {
+    res.status(503).json({ ok: false, service: 'nexamart-api', database: 'unavailable' });
+  }
+};
+app.get('/health', databaseHealth);
+app.get('/api/health', databaseHealth);
 app.use('/api/auth', authRouter);
 app.use('/api/account', requireAuth, accountRouter);
 app.use('/api', catalogRouter);
