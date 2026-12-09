@@ -1,6 +1,6 @@
 # NexaMart
 
-NexaMart is a full-stack retail assessment project for considered everyday tech, style, carry, and home essentials. It contains a Next.js storefront, an Express/TypeScript REST API, a PostgreSQL/Prisma schema and seed, simulated payment and discounts, customer accounts, an admin workspace, automated unit tests, and Docker configuration.
+NexaMart is a full-stack electronics storefront demo for phones, computers, audio, wearables, gaming, and accessories. It contains a Next.js storefront, an Express/TypeScript REST API, a PostgreSQL/Prisma schema and seed, simulated payment and discounts, customer accounts, an admin workspace, automated unit tests, and Docker configuration.
 
 > **Payment notice:** Checkout is a demonstration only. No real payments are processed, card details are not requested, and the sample QR is decorative and cannot be used to pay.
 
@@ -8,7 +8,7 @@ NexaMart is a full-stack retail assessment project for considered everyday tech,
 
 - Responsive Indian marketplace home page, catalog search/filter/sort, product details and selectable color/size variants.
 - Persisted guest bag and wishlist, coupons, authenticated checkout quotes, order history, and order detail/tracking.
-- 300 database-seeded products (30 per each of 10 categories) with local, credited Unsplash category photography; see `frontend/public/images/products/catalog/ATTRIBUTION.md` and `scripts/product-photo-sources.json` for credits. Photos are representative catalog photography, not manufacturer-endorsed product shots.
+- 33 electronics products across seven departments, with a different local product photo for every listing. Photo credits are in `frontend/public/images/products/ATTRIBUTION.md` and `frontend/public/images/products/catalog/ATTRIBUTION.md`. Photos are representative catalog photography, not manufacturer-endorsed product shots.
 - Eight clearly labelled demo reviews per product, aggregate ratings, verified-purchase review submission after delivery, helpful votes/moderation, and account-backed wishlists.
 - Customer registration/login with bcrypt password hashing, password recovery with development-only reset links when email is unavailable, saved profile/address management, and signed HTTP-only session cookies (Bearer tokens are also accepted by the API).
 - Server-calculated coupon/payment discounts in integer paise, displayed in INR.
@@ -16,8 +16,8 @@ NexaMart is a full-stack retail assessment project for considered everyday tech,
 - Saved delivery addresses at checkout and street/address suggestions that prefill the city and postal code.
 - Conditional inventory decrement, PostgreSQL serializable checkout transaction, immutable order item snapshots, and inventory restoration on permitted cancellation.
 - Admin overview, product deactivation/creation, stock updates, state-machine order management, and customer/order summaries.
-- Ten active departments with 30 unique active products each, unique SKU/slug variants, persistent stock, sample review entries, and idempotent catalog seeding.
-- Local SVG illustrations remain as image fallbacks; product photography is stored under `frontend/public/images/products/catalog/` as WebP.
+- Seven active electronics departments, unique product photos, SKU/slug variants, persistent stock, sample review entries, and repeatable catalog seeding.
+- Product photography is stored locally under `frontend/public/images/products/`; separate SVG illustrations are used for department artwork and missing-image fallbacks.
 - OpenAPI/Swagger UI at `/api/docs` and JSON at `/api/docs.json`.
 
 ## Technology
@@ -60,7 +60,7 @@ Copy-Item backend/.env.example backend/.env
 Copy-Item frontend/.env.example frontend/.env.local
 ```
 
-Set DATABASE_URL in backend/.env to the runtime PostgreSQL URL, DIRECT_URL to the direct PostgreSQL URL used by Prisma migrations, and replace JWT_SECRET with a long random value. For local development, both database URLs can point to the same local PostgreSQL instance. API_PROXY_URL points the frontend proxy to <http://localhost:4000/api>. NEXT_PUBLIC_ADDRESS_SEARCH_URL may point to a Photon-compatible address suggestion service; if the service is unavailable, customers can still enter addresses manually.
+Set DATABASE_URL in backend/.env to the runtime PostgreSQL URL, DIRECT_URL to the direct PostgreSQL URL used by Prisma migrations, and replace JWT_SECRET with a long random value. For local development, both database URLs can point to the same local PostgreSQL instance. API_PROXY_URL is the server-side destination for the storefront's `/api` proxy; the example `http://localhost:4000/api` assumes Next.js and the API share a network namespace. If the storefront is accessed over a LAN or the services run in separate environments, set this to an API host/IP reachable from the Next.js process and restart the storefront. NEXT_PUBLIC_ADDRESS_SEARCH_URL may point to a Photon-compatible address suggestion service; if the service is unavailable, customers can still enter addresses manually.
 
 ### 2. Install, migrate, seed
 
@@ -72,7 +72,7 @@ npx prisma migrate deploy
 npm run seed
 ```
 
-`migrate deploy` applies the checked-in schema migrations, including product galleries, reviews, wishlists, reset tokens and saved addresses. The seed is repeatable: it upserts the 300-product catalog and explicitly labelled sample reviews, preserves existing stock and coupon usage, and never deletes customer accounts or order history. Demo users, coupons and sample orders are created only outside production.
+`migrate deploy` applies the checked-in schema migrations, including product galleries, reviews, wishlists, reset tokens and saved addresses. The seed reconciles the 33-product electronics catalog and explicitly labelled sample reviews, keeps one distinct photo on each seeded product, preserves inventory and coupon usage, and deactivates the retired seeded fashion, bag, and kitchen products. It does not delete customer accounts or order records. Demo users, coupons and sample orders are created only outside production.
 
 ### 3. Start the API and storefront
 
@@ -189,18 +189,18 @@ Backend unit coverage includes discount thresholds/caps/stacking, order-transiti
 
 The root `render.yaml` describes the API and storefront in Singapore. It does not create or modify a database. Set `DATABASE_URL`, `DIRECT_URL`, and `JWT_SECRET` as protected Render variables; this lets the API use the Neon database you choose without changing `stacklab-db`. The API applies checked-in migrations at startup, seeds an empty catalog, and exposes `/health`; the storefront proxies `/api` to the API service through a runtime route.
 
-The storefront proxy destination is `https://nexamart-smartphones-3.onrender.com/api` for the current Render API service. If Render assigns a different API URL, update `API_PROXY_URL` on the storefront service and redeploy it.
+The Render Blueprint sets the storefront's `API_PROXY_URL` from the API service's `RENDER_EXTERNAL_URL`; the Next.js route adds `/api` when needed. For Vercel or another host, set `API_PROXY_URL` to the API origin (or its `/api` URL). Production browser requests use the same-origin `/api` route so session cookies stay first-party; set `NEXT_PUBLIC_API_URL=/api` in the Vercel storefront project as documented below.
 
 The Blueprint uses Render's **Free** web-service plans. Free web services can sleep while idle, which may delay the first request after inactivity.
 
-The API applies migrations before starting. If migration deployment fails (including P3005), startup stops without resetting the database or marking migrations as applied. Review the target database and migration state before changing migration history. Do not reset a database that contains data to work around `P3005`.
+The API applies migrations before starting. If migration deployment fails, the startup script compares the database schema with the checked-in Prisma schema and records migration history as applied only when they match exactly (for example, when baselining an existing schema). Otherwise startup stops without resetting the database or using that baseline fallback. Review the target database and migration state before changing migration history. Do not reset a database that contains data to work around `P3005`.
 
 For this Prisma client, set both `DATABASE_URL` and `DIRECT_URL` to Neon's direct connection URL. Keep them as protected Render environment variables; do not commit credentials. Also set `NODE_ENV=production`, `JWT_SECRET` (at least 32 random characters), `FRONTEND_URL` (the storefront's exact HTTPS origin), and `SEED_ON_START=if-empty`, then redeploy.
 
 1. **Database:** create or select the intended managed PostgreSQL database. For this Prisma client on Neon, use Neon's direct connection URL in both `DATABASE_URL` and `DIRECT_URL`; keep both protected. A pooled runtime URL requires adding and configuring Neon's Prisma driver adapter.
-2. **API:** deploy `backend/` on Render or Railway using its Dockerfile or Node service. Set `DATABASE_URL` to the runtime PostgreSQL URL and `DIRECT_URL` to the direct URL Prisma uses for migrations. Also configure a unique random `JWT_SECRET`, `PORT`, `FRONTEND_URL`, and `NODE_ENV=production`. `SEED_ON_START=if-empty` initializes an empty catalog and leaves existing data alone. In production the seed inserts catalog and sample-labelled review records; it skips demo accounts, demo coupons, and historical sample orders.
+2. **API:** deploy `backend/` on Render or Railway using its Dockerfile or Node service. Set `DATABASE_URL` to the runtime PostgreSQL URL and `DIRECT_URL` to the direct URL Prisma uses for migrations. Also configure a unique random `JWT_SECRET`, `PORT`, `FRONTEND_URL`, and `NODE_ENV=production`. `SEED_ON_START=if-empty` initializes an empty catalog or syncs the seeded electronics names, photos, and active departments when they change. It deactivates only the retired seeded products and preserves inventory, customer accounts, coupons, and user-created orders. In production it skips demo accounts, demo coupons, and historical sample orders.
    - **If hosting the API on Vercel:** create a separate Vercel project with **Root Directory** set to `backend`. Set `DATABASE_URL` and `DIRECT_URL` to the managed PostgreSQL connection string (never `localhost`), `JWT_SECRET` to a random value of at least 32 characters, and `FRONTEND_URL` to the exact deployed storefront origin (for example `https://your-storefront.vercel.app`). Vercel sets `NODE_ENV=production` automatically. Use the default install/build settings; the build generates Prisma Client. Apply migrations and seed the remote database separately before using catalog and checkout routes. After deployment, verify `https://<api-domain>/health` and `https://<api-domain>/api/categories`.
-3. **Storefront:** import `frontend/` into Vercel. Set `NEXT_PUBLIC_API_URL=/api` and `API_PROXY_URL=https://<your-api-host>/api` in the runtime environment. The runtime API route proxies same-origin browser calls to the API so the HTTP-only session cookie remains first-party. Configure the API origin as the destination; do not use `localhost` for a deployed build.
+3. **Storefront:** import `frontend/` into Vercel. Set `NEXT_PUBLIC_API_URL=/api` and `API_PROXY_URL=https://<your-api-host>` (or the API's `/api` URL) in the runtime environment. The runtime API route proxies same-origin browser calls to the API so the HTTP-only session cookie remains first-party. Configure the deployed API origin as the destination; do not use `localhost` for a deployed build.
 4. **Production catalog verification:** after deployment and seeding, set `API_BASE_URL=https://<your-api-host>/api`, `STOREFRONT_URL=https://<your-storefront-host>`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`, then run `npm run verify:catalog` from `backend/`. It checks the live category counts, unique product slugs and SKUs, image responses, and the authenticated catalog-health endpoint without changing data. Alternatively, sign in through the API and pass `ADMIN_BEARER_TOKEN`.
 5. **CORS/cookies:** set the API `FRONTEND_URL` to the exact deployed frontend origin, including scheme. Use HTTPS for both. With the same-origin storefront rewrite, browser calls and cookies remain on the storefront origin.
 6. **Health check:** configure provider health checks to `GET /health`.

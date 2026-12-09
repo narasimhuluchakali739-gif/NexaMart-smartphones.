@@ -30,6 +30,15 @@ const get = async (path) => {
 const categories = await get('/categories');
 const allProducts = [];
 const categoryResults = [];
+const expectedProductsByCategory = new Map([
+  ['mobile-smartphones', 4],
+  ['laptops-computers', 4],
+  ['electronics-audio', 7],
+  ['smart-wearables', 4],
+  ['gaming-accessories', 5],
+  ['home-desk-tech', 6],
+  ['accessories', 3],
+]);
 for (const category of categories.categories || []) {
   let page = 1;
   let total = 0;
@@ -43,12 +52,14 @@ for (const category of categories.categories || []) {
     page += 1;
   } while (page <= pages);
   allProducts.push(...products);
-  categoryResults.push({ name: category.name, slug: category.slug, expected: 30, total, returned: products.length, ok: total >= 30 && products.length === total });
+  const expected = expectedProductsByCategory.get(category.slug) || 0;
+  categoryResults.push({ name: category.name, slug: category.slug, expected, total, returned: products.length, ok: total === expected && products.length === total });
 }
 
 const slugs = allProducts.map((product) => product.slug);
 const skus = allProducts.flatMap((product) => product.variants.map((variant) => variant.sku));
 const imageUrls = [...new Set(allProducts.flatMap((product) => product.images || []))];
+const uniqueProductPhotoCount = new Set(allProducts.map((product) => product.imageUrl)).size;
 const missingImageData = allProducts.filter((product) => !product.imageUrl || !Array.isArray(product.images) || !product.images.length).length;
 const brokenImages = [];
 if (storefrontBase) {
@@ -77,6 +88,7 @@ const report = {
   storefront: storefrontBase || 'not checked (set STOREFRONT_URL to verify image responses)',
   categoryCount: categories.categories?.length || 0,
   uniqueProductCount: new Set(slugs).size,
+  uniqueProductPhotoCount,
   productsReturned: allProducts.length,
   uniqueSkuCount: new Set(skus).size,
   categoryResults,
@@ -88,10 +100,11 @@ const report = {
 };
 console.log(JSON.stringify(report, null, 2));
 
-const passed = report.categoryCount === 10
+const passed = report.categoryCount === expectedProductsByCategory.size
   && categoryResults.every((category) => category.ok)
-  && allProducts.length >= 300
+  && allProducts.length === 33
   && new Set(slugs).size === allProducts.length
+  && uniqueProductPhotoCount === allProducts.length
   && new Set(skus).size === skus.length
   && missingImageData === 0
   && brokenImages.length === 0

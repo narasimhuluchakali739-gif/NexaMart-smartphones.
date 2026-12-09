@@ -62,23 +62,25 @@ catalogRouter.get('/products', async (req, res) => {
       { category: { name: { contains: search, mode: 'insensitive' } } },
     ];
   }
-  const minPrice = Number(req.query.minPrice), maxPrice = Number(req.query.maxPrice);
-  if (Number.isFinite(minPrice) && minPrice >= 0 || Number.isFinite(maxPrice) && maxPrice >= 0) {
+  const parseNumericParam = (raw: unknown) => (typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN);
+  const minPrice = parseNumericParam(req.query.minPrice);
+  const maxPrice = parseNumericParam(req.query.maxPrice);
+  if ((Number.isFinite(minPrice) && minPrice >= 0) || (Number.isFinite(maxPrice) && maxPrice >= 0)) {
     where.priceCents = {
       ...(Number.isFinite(minPrice) && minPrice >= 0 ? { gte: Math.round(minPrice * 100) } : {}),
       ...(Number.isFinite(maxPrice) && maxPrice >= 0 ? { lte: Math.round(maxPrice * 100) } : {}),
     };
   }
-  const minRating = Number(req.query.minRating);
+  const minRating = parseNumericParam(req.query.minRating);
   if (Number.isFinite(minRating) && minRating >= 1 && minRating <= 5) where.rating = { gte: minRating };
-  const minDiscount = Number(req.query.minDiscount);
+  const minDiscount = parseNumericParam(req.query.minDiscount);
   if (Number.isFinite(minDiscount) && minDiscount > 0 && minDiscount <= 100) where.discountPercent = { gte: minDiscount };
   if (req.query.featured === 'true') where.isFeatured = true;
   if (req.query.bestseller === 'true') where.isBestseller = true;
   if (req.query.trending === 'true') where.isTrending = true;
   if (req.query.new === 'true') where.isNew = true;
   if (req.query.available === 'true') where.variants = { some: { isActive: true, stock: { gt: 0 } } };
-  if (req.query.offer === 'true') where.discountPercent = { gt: 0 };
+  if (req.query.offer === 'true' && !where.discountPercent) where.discountPercent = { gt: 0 };
 
   const sort = String(req.query.sort || 'featured');
   const orderBy: any = sort === 'price_asc' ? { priceCents: 'asc' }

@@ -9,13 +9,14 @@ import { refreshProductReviewSummary } from '../services/reviews';
 export const adminRouter = Router();
 
 adminRouter.get('/catalog-health', async (_req, res) => {
-  const [categories, activeProductCount, productsMissingVariants] = await Promise.all([
+  const [categories, activeProductCount, productsMissingVariants, activeProductPhotos] = await Promise.all([
     prisma.category.findMany({
       orderBy: { name: 'asc' },
       select: { id: true, name: true, slug: true, isActive: true },
     }),
     prisma.product.count({ where: { isActive: true, category: { isActive: true } } }),
     prisma.product.count({ where: { isActive: true, category: { isActive: true }, variants: { none: { isActive: true } } } }),
+    prisma.product.findMany({ where: { isActive: true, category: { isActive: true } }, select: { imageUrl: true } }),
   ]);
   const counts = await prisma.product.groupBy({
     by: ['categoryId'],
@@ -23,15 +24,30 @@ adminRouter.get('/catalog-health', async (_req, res) => {
     _count: { _all: true },
   });
   const countByCategory = new Map(counts.map((row) => [row.categoryId, row._count._all]));
+  const expectedBySlug = new Map([
+    ['mobile-smartphones', 4],
+    ['laptops-computers', 4],
+    ['electronics-audio', 7],
+    ['smart-wearables', 4],
+    ['gaming-accessories', 5],
+    ['home-desk-tech', 6],
+    ['accessories', 3],
+  ]);
   const categoryHealth = categories.map((category) => ({
     name: category.name,
     slug: category.slug,
     active: category.isActive,
     activeProducts: category.isActive ? countByCategory.get(category.id) ?? 0 : 0,
-    required: 30,
+    required: expectedBySlug.get(category.slug) ?? 0,
   }));
-  const healthy = categories.length === 10 && categoryHealth.every((category) => category.active && category.activeProducts >= category.required) && activeProductCount >= 300 && productsMissingVariants === 0;
-  res.json({ healthy, expectedCategories: 10, actualCategories: categories.length, activeProductCount, productsMissingVariants, categories: categoryHealth });
+  const actualCategories = categories.filter((category) => category.isActive).length;
+  const duplicateProductPhotoCount = activeProductCount - new Set(activeProductPhotos.map(({ imageUrl }) => imageUrl)).size;
+  const healthy = actualCategories === expectedBySlug.size
+    && categoryHealth.every((category) => !category.active || category.activeProducts >= category.required)
+    && activeProductCount >= 33
+    && duplicateProductPhotoCount === 0
+    && productsMissingVariants === 0;
+  res.json({ healthy, expectedCategories: expectedBySlug.size, actualCategories, activeProductCount, duplicateProductPhotoCount, productsMissingVariants, categories: categoryHealth });
 });
 
 adminRouter.get('/reviews', async (req, res) => {
@@ -79,6 +95,13 @@ adminRouter.post('/products', async (req, res) => {
 adminRouter.patch('/products/:id', async (req, res) => {
   const { variants, ...fields } = adminProductPatchSchema.parse(req.body);
   const product = await prisma.$transaction(async (tx) => {
+    const current = await tx.product.findUnique({ where: { id: req.params.id }, select: { priceCents: true, mrpCents: true } });
+    if (!current) throw new ApiError(404, 'PRODUCT_NOT_FOUND', 'This product could not be found.');
+    const priceCents = fields.priceCents ?? current.priceCents;
+    const mrpCents = fields.mrpCents ?? current.mrpCents;
+    if (priceCents > mrpCents) {
+      throw new ApiError(400, 'INVALID_PRODUCT_PRICE', 'Selling price cannot exceed the original price.');
+    }
     await tx.product.update({ where: { id: req.params.id }, data: fields });
     for (const variant of variants ?? []) {
       const { id, ...variantFields } = variant;
@@ -89,7 +112,7 @@ adminRouter.patch('/products/:id', async (req, res) => {
       } else await tx.productVariant.create({ data: { ...variantFields, productId: req.params.id } });
     }
     return tx.product.findUniqueOrThrow({ where: { id: req.params.id }, include: { variants: true } });
-  });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   res.json({ product });
 });
 adminRouter.delete('/products/:id', async (req, res) => res.json({ product: await prisma.product.update({ where: { id: req.params.id }, data: { isActive: false } }) }));

@@ -41,7 +41,9 @@ cartRouter.post('/merge', async (req, res) => {
     const variant = await prisma.productVariant.findFirst({ where: { OR: [{ id: input.data.variantId }, { sku: input.data.variantId }], isActive: true, product: { isActive: true } } });
     if (!variant) continue;
     const old = await prisma.cartItem.findUnique({ where: { cartId_variantId: { cartId: cart.id, variantId: variant.id } } });
-    const quantity = Math.min(variant.stock, (old?.quantity ?? 0) + input.data.quantity);
+    // Merging the same browser bag again (for example after a refresh) must
+    // not increase quantities a second time.
+    const quantity = Math.min(variant.stock, Math.max(old?.quantity ?? 0, input.data.quantity));
     if (quantity > 0) await prisma.cartItem.upsert({ where: { cartId_variantId: { cartId: cart.id, variantId: variant.id } }, update: { quantity }, create: { cartId: cart.id, variantId: variant.id, quantity } });
   }
   const mergedCart = await prisma.cart.findUnique({

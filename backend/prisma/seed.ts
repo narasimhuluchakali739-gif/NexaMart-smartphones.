@@ -55,14 +55,16 @@ async function main() {
   for (const category of catalog.categories) {
     const saved = await prisma.category.upsert({
       where: { slug: category.slug },
-      // Production startup may fill gaps, but must not replace existing catalog edits.
-      update: {},
+      update: { ...category, isActive: true },
       create: { ...category, isActive: true },
     });
     categoryIds.set(category.slug, saved.id);
   }
+  if (catalog.retiredCategorySlugs.length) {
+    await prisma.category.updateMany({ where: { slug: { in: catalog.retiredCategorySlugs } }, data: { isActive: false } });
+  }
 
-  const productsBySlug = new Map<string, { id: string; name: string; priceCents: number; wasCreated: boolean; variants: { id: string; sku: string; name: string; size: string | null; priceCents: number; stock: number }[] }>();
+  const productsBySlug = new Map<string, { id: string; name: string; priceCents: number; variants: { id: string; sku: string; name: string; size: string | null; priceCents: number; stock: number }[] }>();
   for (const [productIndex, item] of catalog.products.entries()) {
     const categoryId = categoryIds.get(item.categorySlug);
     if (!categoryId) throw new Error(`Missing category ${item.categorySlug} for ${item.slug}`);
@@ -91,19 +93,15 @@ async function main() {
       isNew: item.isNew,
       isActive: true,
     };
-    const existingProduct = await prisma.product.findUnique({ where: { slug: item.slug }, select: { id: true } });
     const product = await prisma.product.upsert({
       where: { slug: item.slug },
-      update: {},
+      update: productData,
       create: productData,
     });
 
+    await prisma.productImage.deleteMany({ where: { productId: product.id } });
     for (const [sortOrder, url] of item.images.entries()) {
-      await prisma.productImage.upsert({
-        where: { productId_sortOrder: { productId: product.id, sortOrder } },
-        update: {},
-        create: { productId: product.id, url, alt: `${product.name} product view ${sortOrder + 1}`, sortOrder },
-      });
+      await prisma.productImage.create({ data: { productId: product.id, url, alt: `${product.name} product view ${sortOrder + 1}`, sortOrder } });
     }
 
     const variants = [];
@@ -129,7 +127,11 @@ async function main() {
         variants.push({ id: variant.id, sku: variant.sku, name: variant.name, size: variant.size, priceCents: variant.priceCents, stock: variant.stock });
       }
     }
-    productsBySlug.set(item.slug, { id: product.id, name: product.name, priceCents: product.priceCents, wasCreated: !existingProduct, variants });
+    productsBySlug.set(item.slug, { id: product.id, name: product.name, priceCents: product.priceCents, variants });
+  }
+
+  if (catalog.retiredProductSlugs.length) {
+    await prisma.product.updateMany({ where: { slug: { in: catalog.retiredProductSlugs } }, data: { isActive: false } });
   }
 
   for (const review of catalog.demoReviews) {
@@ -153,7 +155,7 @@ async function main() {
     });
   }
   for (const product of productsBySlug.values()) {
-    if (product.wasCreated) await refreshProductRating(product.id);
+    await refreshProductRating(product.id);
   }
 
   const coupons = [
@@ -170,9 +172,9 @@ async function main() {
   const history = [
     { slug: 'sonic-pro-headphones', status: OrderStatus.PENDING, paymentStatus: PaymentStatus.PENDING_COD, method: 'COD', days: 1 },
     { slug: 'studio-buds', status: OrderStatus.CONFIRMED, paymentStatus: PaymentStatus.PAID, method: 'UPI_GPAY', days: 4 },
-    { slug: 'court-low-sneakers', status: OrderStatus.SHIPPED, paymentStatus: PaymentStatus.PAID, method: 'CREDIT_CARD', days: 7 },
+    { slug: 'dualsense-wireless-controller', status: OrderStatus.SHIPPED, paymentStatus: PaymentStatus.PAID, method: 'CREDIT_CARD', days: 7 },
     { slug: 'mechanical-keyboard', status: OrderStatus.DELIVERED, paymentStatus: PaymentStatus.PAID, method: 'DEBIT_CARD', days: 18 },
-    { slug: 'metro-crossbody', status: OrderStatus.DELIVERED, paymentStatus: PaymentStatus.PAID, method: 'UPI_PHONEPE', days: 31 },
+    { slug: 'anker-20w-charger', status: OrderStatus.DELIVERED, paymentStatus: PaymentStatus.PAID, method: 'UPI_PHONEPE', days: 31 },
   ];
   if (demoCustomer) for (const [index, orderInfo] of history.entries()) {
     const product = productsBySlug.get(orderInfo.slug);
@@ -212,7 +214,18 @@ async function main() {
     };
     await prisma.order.upsert({
       where: { orderNumber: orderData.orderNumber },
-      update: {},
+      update: {
+        status: orderData.status,
+        paymentStatus: orderData.paymentStatus,
+        subtotalCents: orderData.subtotalCents,
+        totalCents: orderData.totalCents,
+        paymentMethod: orderData.paymentMethod,
+        paymentRef: orderData.paymentRef,
+        shippingName: orderData.shippingName,
+        shippingPhone: orderData.shippingPhone,
+        shippingEmail: orderData.shippingEmail,
+        items: { deleteMany: {}, create: item },
+      },
       create: { ...orderData, items: { create: item } },
     });
   }

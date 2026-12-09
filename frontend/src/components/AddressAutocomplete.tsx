@@ -149,6 +149,7 @@ export function AddressAutocomplete({
         <Search size={16} aria-hidden="true" />
         <input
           id={id}
+          role="combobox"
           value={value}
           onChange={(event) => {
             setSearchEnabled(true);

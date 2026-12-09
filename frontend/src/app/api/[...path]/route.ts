@@ -16,24 +16,31 @@ const hopByHopHeaders = new Set([
   'upgrade',
 ]);
 
-function getApiBase() {
+function getApiBase(): string | null {
   const configured = process.env.API_PROXY_URL?.trim()
     || (process.env.API_PROXY_HOSTPORT ? `http://${process.env.API_PROXY_HOSTPORT}` : '');
   if (!configured) return null;
 
-  const base = configured.replace(/\/+$/, '');
-  return base.endsWith('/api') ? base : `${base}/api`;
+  const withScheme = /^https?:\/\//i.test(configured) ? configured : `http://${configured}`;
+  try {
+    const base = new URL(withScheme);
+    if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) return null;
+    const path = base.pathname.replace(/\/+$/, '');
+    base.pathname = path.endsWith('/api') ? path : `${path}/api`;
+    return base.toString().replace(/\/$/, '');
+  } catch {
+    return null;
+  }
 }
 
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const apiBase = getApiBase();
   if (!apiBase) {
     return NextResponse.json({
-      error: { code: 'API_PROXY_NOT_CONFIGURED', message: 'The catalog API is not configured.', details: null },
+      error: { code: 'API_PROXY_NOT_CONFIGURED', message: 'The catalog API proxy is not configured.', details: null },
     }, { status: 503 });
   }
-
-  const { path } = await context.params;
+  const { path = [] } = await context.params;
   const target = new URL(`${path.map(encodeURIComponent).join('/')}${request.nextUrl.search}`, `${apiBase}/`);
   const headers = new Headers();
   request.headers.forEach((value, name) => {
@@ -44,10 +51,11 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
 
   try {
     const hasBody = !['GET', 'HEAD'].includes(request.method);
+    const rawBody = hasBody ? await request.arrayBuffer() : undefined;
     const upstream = await fetch(target, {
       method: request.method,
       headers,
-      body: hasBody ? await request.arrayBuffer() : undefined,
+      body: rawBody && rawBody.byteLength > 0 ? rawBody : undefined,
       cache: 'no-store',
       redirect: 'manual',
       signal: request.signal,
@@ -62,7 +70,11 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     });
     for (const cookie of upstream.headers.getSetCookie()) responseHeaders.append('set-cookie', cookie);
 
-    return new NextResponse(upstream.body, {
+    const responseBody = request.method === 'HEAD' || [204, 205, 304].includes(upstream.status)
+      ? null
+      : upstream.body;
+
+    return new NextResponse(responseBody, {
       status: upstream.status,
       headers: responseHeaders,
     });

@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight, Banknote, Check, ChevronDown, Clock3, CreditCard, Landmark,
@@ -12,7 +13,6 @@ import { AddressAutocomplete, type AddressSuggestion } from '@/components/Addres
 import { api, ApiError } from '@/lib/api';
 import { useCart } from '@/store/cart';
 import { formatINR } from '@/lib/catalog';
-import type { CartLine } from '@/types';
 
 type Method = 'UPI_PAYTM' | 'UPI_PHONEPE' | 'UPI_GPAY' | 'CREDIT_CARD' | 'DEBIT_CARD' | 'NET_BANKING' | 'COD';
 type Quote = {
@@ -125,6 +125,7 @@ export default function CheckoutPage() {
   const [user, setUser] = useState<User | null>(null);
   const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
   const [authChecked, setAuthChecked] = useState(false);
+  const [cartSyncState, setCartSyncState] = useState<'syncing' | 'ready' | 'failed'>('syncing');
   const [method, setMethod] = useState<Method>('UPI_GPAY');
   const [cardNetwork, setCardNetwork] = useState('HDFC');
   const [selectedBank, setSelectedBank] = useState('HDFC Bank');
@@ -140,12 +141,16 @@ export default function CheckoutPage() {
   });
   const idempotency = useRef('nexa-' + (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : Date.now()));
 
+  const syncCart = useCallback(() => api('/cart/merge', {
+    method: 'POST',
+    body: JSON.stringify({ items: useCart.getState().items.map((line) => ({ variantId: line.variant.sku, quantity: line.quantity })) }),
+  }), []);
+
   useEffect(() => {
     let active = true;
     api<{ user: User }>('/auth/me')
       .then(async ({ user: profile }) => {
         if (!active) return;
-        setUser(profile);
         setShipping((current) => ({ ...current, name: profile.name, email: profile.email, phone: profile.phone || current.phone }));
         try {
           const response = await api<{ addresses: SavedAddress[] }>('/account/addresses');
@@ -167,18 +172,20 @@ export default function CheckoutPage() {
           // Saved addresses are optional. The delivery form remains editable.
         }
         try {
-          await api('/cart/merge', {
-            method: 'POST',
-            body: JSON.stringify({ items: items.map((line: CartLine) => ({ variantId: line.variant.sku, quantity: line.quantity })) }),
-          });
-        } catch {
-          // Checkout can retry the cart merge when the order is submitted.
+          await syncCart();
+          if (active) setCartSyncState('ready');
+        } catch (cause) {
+          if (active) {
+            setCartSyncState('failed');
+            setError(cause instanceof Error ? cause.message : 'We could not sync your bag. Please try again.');
+          }
         }
+        if (active) setUser(profile);
       })
       .catch(() => {})
       .finally(() => { if (active) setAuthChecked(true); });
     return () => { active = false; };
-  }, []);
+  }, [syncCart]);
 
   const activeTab: PaymentTab = method.startsWith('UPI_')
     ? 'upi'
@@ -188,7 +195,7 @@ export default function CheckoutPage() {
   const isCard = activeTab === 'cards';
 
   useEffect(() => {
-    if (!user || items.length === 0) {
+    if (!user || cartSyncState !== 'ready' || items.length === 0) {
       setQuote(null);
       return;
     }
@@ -200,7 +207,19 @@ export default function CheckoutPage() {
       .then((value) => { if (active) { setQuote(value); setError(''); } })
       .catch((cause) => { if (active) { setQuote(null); setError(cause instanceof Error ? cause.message : 'We could not refresh your order total.'); } });
     return () => { active = false; };
-  }, [user, method, cardNetwork, isCard, coupon, items]);
+  }, [user, cartSyncState, method, cardNetwork, isCard, coupon, items]);
+
+  const retryCartSync = async () => {
+    setCartSyncState('syncing');
+    setError('');
+    try {
+      await syncCart();
+      setCartSyncState('ready');
+    } catch (cause) {
+      setCartSyncState('failed');
+      setError(cause instanceof Error ? cause.message : 'We could not sync your bag. Please try again.');
+    }
+  };
 
   const updateShipping = (key: keyof Shipping, value: string) => {
     setShipping((current) => ({ ...current, [key]: value }));
@@ -216,7 +235,7 @@ export default function CheckoutPage() {
     }));
   };
 
-  const useSavedAddress = (id: string) => {
+  const applySavedAddress = (id: string) => {
     const address = savedAddresses.find((item) => item.id === id);
     if (!address) return;
     setShipping((current) => ({
@@ -286,10 +305,6 @@ export default function CheckoutPage() {
     }
     setLoading(true);
     try {
-      await api('/cart/merge', {
-        method: 'POST',
-        body: JSON.stringify({ items: items.map((line) => ({ variantId: line.variant.sku, quantity: line.quantity })) }),
-      });
       const result = await api<{ order: { id: string } }>('/orders/checkout', {
         method: 'POST',
         headers: { 'Idempotency-Key': idempotency.current },
@@ -353,7 +368,7 @@ export default function CheckoutPage() {
             {savedAddresses.length > 0 && (
               <label className="saved-address-select">
                 <span>Use an address from your account</span>
-                <span className="select-wrap"><select defaultValue="" onChange={(event) => useSavedAddress(event.target.value)}><option value="">Choose a saved address</option>{savedAddresses.map((address) => <option key={address.id} value={address.id}>{address.label} - {address.address}, {address.city}</option>)}</select><ChevronDown size={15} /></span>
+                <span className="select-wrap"><select defaultValue="" onChange={(event) => applySavedAddress(event.target.value)}><option value="">Choose a saved address</option>{savedAddresses.map((address) => <option key={address.id} value={address.id}>{address.label} - {address.address}, {address.city}</option>)}</select><ChevronDown size={15} /></span>
               </label>
             )}
             <div className="form-grid checkout-form-grid">
@@ -381,10 +396,10 @@ export default function CheckoutPage() {
             <div className="checkout-section-title"><span className="checkout-step">02</span><div><h2>Payment method</h2><p>Choose how you would like to complete this demo order.</p></div><Wallet className="checkout-title-icon" /></div>
             <div className="demo-payment-banner"><span className="demo-lock"><ShieldCheck size={17} /></span><div><b>Demo checkout - no money will be charged</b><small>This preview does not collect card details or send a real payment. The QR below is decorative and cannot be scanned to pay.</small></div><span className="demo-badge">DEMO</span></div>
             <div className="payment-tabs" role="tablist" aria-label="Payment methods">
-              <button type="button" className={activeTab === 'upi' ? 'active' : ''} aria-selected={activeTab === 'upi'} onClick={() => selectTab('upi')}><Wallet size={17} /><span>UPI</span><small>Apps and QR</small></button>
-              <button type="button" className={activeTab === 'cards' ? 'active' : ''} aria-selected={activeTab === 'cards'} onClick={() => selectTab('cards')}><CreditCard size={17} /><span>Cards</span><small>Credit or debit</small></button>
-              <button type="button" className={activeTab === 'netbanking' ? 'active' : ''} aria-selected={activeTab === 'netbanking'} onClick={() => selectTab('netbanking')}><Landmark size={17} /><span>Net banking</span><small>Choose your bank</small></button>
-              <button type="button" className={activeTab === 'cod' ? 'active' : ''} aria-selected={activeTab === 'cod'} onClick={() => selectTab('cod')}><Banknote size={17} /><span>Pay on delivery</span><small>Cash to courier</small></button>
+              <button type="button" role="tab" className={activeTab === 'upi' ? 'active' : ''} aria-selected={activeTab === 'upi'} onClick={() => selectTab('upi')}><Wallet size={17} /><span>UPI</span><small>Apps and QR</small></button>
+              <button type="button" role="tab" className={activeTab === 'cards' ? 'active' : ''} aria-selected={activeTab === 'cards'} onClick={() => selectTab('cards')}><CreditCard size={17} /><span>Cards</span><small>Credit or debit</small></button>
+              <button type="button" role="tab" className={activeTab === 'netbanking' ? 'active' : ''} aria-selected={activeTab === 'netbanking'} onClick={() => selectTab('netbanking')}><Landmark size={17} /><span>Net banking</span><small>Choose your bank</small></button>
+              <button type="button" role="tab" className={activeTab === 'cod' ? 'active' : ''} aria-selected={activeTab === 'cod'} onClick={() => selectTab('cod')}><Banknote size={17} /><span>Pay on delivery</span><small>Cash to courier</small></button>
             </div>
 
             {activeTab === 'upi' && (
@@ -414,8 +429,8 @@ export default function CheckoutPage() {
                 <div className="accepted-card-brands" aria-label="Accepted card networks"><PaymentLogo brand="visa" /><PaymentLogo brand="mastercard" /><PaymentLogo brand="rupay" /><PaymentLogo brand="amex" /></div>
                 <label className="form-field card-offer-select"><span>{method === 'CREDIT_CARD' ? 'Card offer' : 'Card network'}</span><span className="select-wrap"><select value={cardNetwork} onChange={(event) => setCardNetwork(event.target.value)}>{method === 'CREDIT_CARD' ? <><option value="HDFC">HDFC Bank - eligible offer</option><option value="ICICI">ICICI Bank - eligible offer</option><option value="STANDARD">Other eligible credit card</option><option value="AXIS_AMEX">Axis / Amex card</option></> : <><option value="VISA">Visa</option><option value="MASTERCARD">Mastercard</option><option value="RUPAY">RuPay</option></>}</select><ChevronDown size={15} /></span></label>
                 <div className="card-kind-toggle" aria-label="Card type">
-                  <button type="button" className={method === 'CREDIT_CARD' ? 'selected' : ''} onClick={() => setMethod('CREDIT_CARD')}>Credit card</button>
-                  <button type="button" className={method === 'DEBIT_CARD' ? 'selected' : ''} onClick={() => { setMethod('DEBIT_CARD'); setCardNetwork('VISA'); }}>Debit card</button>
+                  <button type="button" className={method === 'CREDIT_CARD' ? 'selected' : ''} onClick={() => { setMethod('CREDIT_CARD'); if (!['HDFC', 'ICICI', 'STANDARD', 'AXIS_AMEX'].includes(cardNetwork)) setCardNetwork('HDFC'); }}>Credit card</button>
+                  <button type="button" className={method === 'DEBIT_CARD' ? 'selected' : ''} onClick={() => { setMethod('DEBIT_CARD'); if (!['VISA', 'MASTERCARD', 'RUPAY'].includes(cardNetwork)) setCardNetwork('VISA'); }}>Debit card</button>
                 </div>
                 <p className="payment-helper"><LockKeyhole size={14} /> This is a visual demo. Do not enter actual card details; this checkout never asks for them.</p>
               </div>
@@ -453,7 +468,7 @@ export default function CheckoutPage() {
           <div className="checkout-summary-heading"><div><span className="eyebrow">ORDER SUMMARY</span><h2>Your bag, beautifully sorted.</h2></div><span className="checkout-count">{items.length}</span></div>
           <div className="checkout-items">{items.map((line) => (
             <div className="checkout-item" key={line.variantId}>
-              <div className="checkout-item-image"><img src={line.product.imageUrl} alt="" /></div>
+              <div className="checkout-item-image"><Image src={line.product.imageUrl} alt="" width={58} height={58} /></div>
               <div className="checkout-item-copy"><b>{line.product.name}</b><small>{line.variant.name} · Qty {line.quantity}</small><strong>{formatINR(line.variant.priceCents * line.quantity)}</strong></div>
             </div>
           ))}</div>
@@ -466,7 +481,9 @@ export default function CheckoutPage() {
               <div className="summary-total"><span>Total due</span><b>{formatINR(quote.totalCents)}</b></div>
               {quote.savingsCents > 0 && <p className="savings-note"><Tag size={14} /> You save {formatINR(quote.savingsCents)} today</p>}
             </>
-          ) : <p className="summary-note">Refreshing your secure total...</p>}
+          ) : cartSyncState === 'failed' ? (
+            <div className="summary-note"><p>We could not sync your bag to checkout.</p><button type="button" className="plain-action" onClick={() => void retryCartSync()}>Retry bag sync</button></div>
+          ) : <p className="summary-note">{cartSyncState === 'syncing' ? 'Syncing your bag...' : 'Refreshing your secure total...'}</p>}
           <button type="button" className="button button-coral place-order place-order-pro" disabled={loading || items.length === 0 || !quote} onClick={() => void placeOrder()}>
             {loading ? <><LoaderCircle size={16} className="spin" /> Preparing order...</> : <>Place demo order <ArrowRight size={16} /></>}
           </button>

@@ -40,7 +40,8 @@ export function Header() {
   }, []);
 
   useEffect(() => {
-    if (!account) return;
+    const accountId = account?.id;
+    if (!accountId) return;
     let active = true;
     api<{ products: Product[] }>('/wishlist').then(async (result) => {
       if (!active) return;
@@ -50,7 +51,7 @@ export function Header() {
       if (active) setSavedSlugs([...new Set([...serverSlugs, ...missing])]);
     }).catch(() => undefined);
     return () => { active = false; };
-  }, [account?.id]);
+  }, [account?.id, setSavedSlugs]);
 
   useEffect(() => {
     const query = search.trim();
@@ -75,7 +76,7 @@ export function Header() {
   };
   const searchControl = (mobile = false) => <div className={`search-combo ${mobile?'search-combo-mobile':''}`}>
     <form className="search-box" onSubmit={submitSearch}>
-      <Search size={17}/><input aria-label="Search products" value={search} onFocus={() => setSearchOpen(true)} onChange={(event) => setSearch(event.target.value)} placeholder="Search phones, audio, home…"/>
+      <Search size={17}/><input aria-label="Search products" value={search} onFocus={() => setSearchOpen(true)} onChange={(event) => setSearch(event.target.value)} placeholder="Search phones, audio, computers…"/>
       {search && <button type="button" className="search-clear" onClick={() => setSearch('')} aria-label="Clear search"><X size={13}/></button>}{!mobile&&<kbd>↵</kbd>}
     </form>
     {searchOpen&&suggestions.length>0&&<div className="search-suggestions"><small>PRODUCT SUGGESTIONS</small>{suggestions.map((suggestion)=><Link key={suggestion.slug} href={`/products/${suggestion.slug}`} onClick={()=>setSearchOpen(false)}><span><b>{suggestion.name}</b><em>{suggestion.brand} · {suggestion.category.name}</em></span><ArrowRight size={14}/></Link>)}<button onClick={submitSearch}>See all results for “{search}”</button></div>}

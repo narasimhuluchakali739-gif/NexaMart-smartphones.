@@ -12,36 +12,46 @@ async function main() {
   const categorySlugs = catalog.categories.map(({ slug }) => slug);
   const reviewKeys = catalog.demoReviews.map(({ key }) => key);
   const expectedSkus = catalog.products.flatMap((product) => product.variants.map((_, index) => skuFor(product.slug, index)));
-  const [categories, products, reviews] = await Promise.all([
-    prisma.category.findMany({ where: { slug: { in: categorySlugs } }, select: { slug: true } }),
+  const [categories, products, reviews, activeRetiredProducts, activeRetiredCategories] = await Promise.all([
+    prisma.category.findMany({ where: { slug: { in: categorySlugs } }, select: { slug: true, name: true, imageUrl: true, isActive: true } }),
     prisma.product.findMany({
       where: { slug: { in: productSlugs } },
-      select: { slug: true, variants: { select: { sku: true } }, gallery: { select: { sortOrder: true } } },
+      select: { slug: true, name: true, imageUrl: true, images: true, isActive: true, category: { select: { slug: true } }, variants: { select: { sku: true } }, gallery: { select: { sortOrder: true, url: true } } },
     }),
     prisma.productReview.findMany({ where: { seedKey: { in: reviewKeys } }, select: { seedKey: true } }),
+    prisma.product.count({ where: { slug: { in: catalog.retiredProductSlugs }, isActive: true } }),
+    prisma.category.count({ where: { slug: { in: catalog.retiredCategorySlugs }, isActive: true } }),
   ]);
 
-  const categoriesFound = new Set(categories.map(({ slug }) => slug));
+  const categoriesFound = new Map(categories.map((category) => [category.slug, category]));
   const productsFound = new Map(products.map((product) => [product.slug, product]));
   const reviewsFound = new Set(reviews.map(({ seedKey }) => seedKey).filter((key): key is string => key !== null));
-  const missingCategories = categorySlugs.filter((slug) => !categoriesFound.has(slug));
-  const missingProducts = catalog.products.filter((item) => {
+  const categoriesToSync = catalog.categories.filter((category) => {
+    const saved = categoriesFound.get(category.slug);
+    return !saved || saved.name !== category.name || saved.imageUrl !== category.imageUrl || !saved.isActive;
+  });
+  const productsToSync = catalog.products.filter((item) => {
     const saved = productsFound.get(item.slug);
     if (!saved) return true;
     const variants = new Set(saved.variants.map(({ sku }) => sku));
-    const imageSlots = new Set(saved.gallery.map(({ sortOrder }) => sortOrder));
-    return item.variants.some((_, index) => !variants.has(skuFor(item.slug, index)))
-      || item.images.some((_, index) => !imageSlots.has(index));
+    const imagesByOrder = new Map(saved.gallery.map(({ sortOrder, url }) => [sortOrder, url]));
+    return saved.name !== item.name || saved.imageUrl !== item.images[0] || !saved.isActive
+      || saved.category.slug !== item.categorySlug
+      || JSON.stringify(saved.images) !== JSON.stringify(item.images)
+      || item.variants.some((_, index) => !variants.has(skuFor(item.slug, index)))
+      || item.images.some((url, index) => imagesByOrder.get(index) !== url)
+      || saved.gallery.length !== item.images.length;
   });
   const missingReviews = reviewKeys.filter((key) => !reviewsFound.has(key));
-  const complete = missingCategories.length === 0 && missingProducts.length === 0 && missingReviews.length === 0;
+  const complete = categoriesToSync.length === 0 && productsToSync.length === 0 && missingReviews.length === 0
+    && activeRetiredProducts === 0 && activeRetiredCategories === 0;
 
   if (complete) {
-    console.log(`Catalog seed is complete (${categoriesFound.size} categories, ${productsFound.size} products, ${reviewsFound.size} sample reviews); skipping the seed.`);
+    console.log(`Electronics catalog is complete (${categoriesFound.size} departments, ${productsFound.size} products, ${reviewsFound.size} sample reviews); skipping the seed.`);
     return;
   }
 
-  console.log(`Catalog seed has gaps (${missingCategories.length} categories, ${missingProducts.length} products or related images/variants, ${missingReviews.length} sample reviews); adding missing records without updating existing rows.`);
+  console.log(`Electronics catalog needs syncing (${categoriesToSync.length} departments, ${productsToSync.length} products or photos, ${missingReviews.length} sample reviews, ${activeRetiredProducts} retired products, ${activeRetiredCategories} retired departments).`);
   const compiledSeed = resolve(process.cwd(), 'dist/prisma/seed.js');
   const args = existsSync(compiledSeed)
     ? [compiledSeed]
