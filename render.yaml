@@ -36,7 +36,7 @@ services:
       - key: DIRECT_URL
         sync: false
       - key: JWT_SECRET
-        sync: false
+        generateValue: true
       - key: FRONTEND_URL
         fromService:
           type: web
